@@ -73,6 +73,7 @@ registry with a description and document it in the conformance README.
 | Path | Contents |
 | :--- | :--- |
 | `VERSION` | The current core version. Single source of truth. |
+| `LICENSE` | The Apache License 2.0. |
 | `spec/` | The current specification and the version policy. |
 | `sdl/` | The implementation, one package, layered. |
 | `conformance/` | The conformance suites for Core 0.2, Core 1.0 and Core 1.1. |

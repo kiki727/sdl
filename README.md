@@ -262,3 +262,9 @@ normative baseline for the rules that Core 1.0 inherits.
 
 [`archive/README.md`](archive/README.md) explains what is in the archive and
 why.
+
+---
+
+## License
+
+Licensed under the Apache License, Version 2.0 — see [`LICENSE`](LICENSE).

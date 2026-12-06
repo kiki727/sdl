@@ -50,6 +50,9 @@ version in `VERSION` is the current core version of the working tree.
 
 ### Added
 
+* The project is now licensed under the **Apache License 2.0**: the full text
+  is in `LICENSE`, and `pyproject.toml` records `Apache-2.0` with the OSI
+  classifier instead of `Proprietary`.
 * The **Core 1.1 conformance suite** (`conformance/1.1/`): five cases that pin
   the ontology rules of specification section 10.3 at the document boundary —
   an invented relation kind (`SDL-E800`), two widening shapes (`SDL-E802`), the
