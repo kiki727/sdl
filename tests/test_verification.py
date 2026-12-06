@@ -789,6 +789,67 @@ def test_v18_a_call_without_a_binding_is_rejected() -> None:
         assert "SDL-E603" in result.codes(), result.codes()
 
 
+# ---------------------------------------------------------------------------
+# V19 - a document that violates the YAML subset is a diagnostic
+# ---------------------------------------------------------------------------
+
+
+def test_v19_a_document_that_violates_the_yaml_subset_is_a_diagnostic() -> None:
+    """A project document the YAML subset rejects must reject, not crash.
+
+    The loader reads the documents of the project with the safe YAML subset.
+    A violation of that subset — a duplicate key here — is a diagnostic of the
+    project with a registry code and a position, so the protocol reports it in
+    the semantic phase: the verdict phase four would have given if the
+    document could be read. The proposal must never surface a parser
+    traceback, and an approved proposal must not merge around it either.
+    """
+    from sdl.proposal.models import Patch, PatchAction
+
+    with project() as entry:
+        # Two `Greeting` keys under `types`: the subset refuses the document.
+        (entry.parent / "types.sdl.yaml").write_text(
+            'sdl: "1.0"\n'
+            "kind: types\n"
+            "\n"
+            "types:\n"
+            "  Greeting:\n"
+            '    id: Greeting\n'
+            '    version: "1.0.0"\n'
+            "    fields:\n"
+            "      text: String\n"
+            "  Greeting:\n"
+            '    id: Greeting\n'
+            '    version: "1.0.0"\n'
+            "    fields:\n"
+            "      text: String\n",
+            encoding="utf-8",
+        )
+        before = _snapshot(entry.parent)
+
+        result = _run(
+            entry,
+            _proposal(
+                [
+                    Patch(
+                        target="flow.sdl.yaml:steps[charge].call",
+                        action=PatchAction.REPLACE,
+                        value="PaymentProvider::charge",
+                    )
+                ],
+                approve=True,
+            ),
+        )
+
+        assert not result.accepted, f"the proposal was accepted: {result.message}"
+        assert result.phase == "semantic", f"rejected in {result.phase}"
+        assert "SDL-E101" in result.codes(), result.codes()
+        assert result.diagnostics[0].file == "types.sdl.yaml", (
+            f"wrong file: {result.diagnostics[0].file}"
+        )
+        assert _snapshot(entry.parent) == before, "the documents were modified"
+
+
 CHECKS = [
     test_v01_rejected_proposal_changes_nothing,
     test_v02_the_same_proposal_gives_the_same_result,
@@ -808,6 +869,7 @@ CHECKS = [
     test_v16_a_breaking_change_needs_a_major_version,
     test_v17_a_target_that_does_not_exist_is_a_referential_failure,
     test_v18_a_call_without_a_binding_is_rejected,
+    test_v19_a_document_that_violates_the_yaml_subset_is_a_diagnostic,
 ]
 
 

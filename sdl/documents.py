@@ -17,10 +17,24 @@ import re
 
 import yaml
 
+from sdl.diagnostics import ERROR, Diagnostic
 from sdl.parser.ast import ASTNode
 from sdl.parser.yaml_parser import SDLYamlParser, SDLParserError
 from sdl.yaml.layout import restore_layout
-from sdl.yaml.subset import parse_file
+from sdl.yaml.subset import SubsetError, parse_file
+
+
+class DocumentLoadError(Exception):
+    """A document of the project could not be read as SDL YAML.
+
+    Carries the diagnostic of the violation — code, position and file — so
+    that a caller can reject with the registry's ``SDL-Exxx`` instead of
+    letting a parser error escape as a traceback.
+    """
+
+    def __init__(self, diagnostic: Diagnostic):
+        super().__init__(diagnostic.message)
+        self.diagnostic = diagnostic
 
 #: A string that looks like a version has to stay double quoted. The envelope
 #: of Core 0.2 and Core 1.0 requires the ``sdl`` field and every ``version``
@@ -177,6 +191,22 @@ class DocumentSetLoader:
             parsed = parse_file(path)
         except OSError:
             return None
+        except SubsetError as error:
+            # A document that violates the YAML subset is a diagnostic of the
+            # project, not a crash of the loader. Raise it with its position
+            # so the proposal protocol can reject with the registry's code
+            # instead of letting the parser error escape as a traceback.
+            raise DocumentLoadError(
+                Diagnostic(
+                    phase="syntax",
+                    severity=ERROR,
+                    code=error.code,
+                    message=error.message,
+                    file=self._relative(path),
+                    line=error.line,
+                    column=error.column,
+                )
+            ) from error
         except SDLParserError:
             return None
 

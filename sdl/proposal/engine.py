@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from sdl.diagnostics import Diagnostic
-from sdl.documents import DocumentSet, load_document_set
+from sdl.documents import DocumentLoadError, DocumentSet, load_document_set
 from sdl.ontology.project_ontology import ONTOLOGY_FILENAME, find_ontology
 from sdl.proposal import references
 from sdl.proposal.document_patcher import (
@@ -86,6 +86,19 @@ class ProposalEngine:
         """Run a proposal through the phases."""
         try:
             documents = load_document_set(self.entry)
+        except DocumentLoadError as error:
+            # The project itself violates the YAML subset, so no shadow can be
+            # built and no phase can run. This is the verdict phase four would
+            # have given if the document could be read: the specification is
+            # invalid, with the registry's own code and position.
+            return ProposalResult(
+                phase="semantic",
+                message=(
+                    "The project contains a document that is not valid SDL YAML, "
+                    "so the virtual specification cannot be built."
+                ),
+                diagnostics=[error.diagnostic],
+            )
         except OSError as error:
             return ProposalResult(message=f"Cannot read the project: {error}")
 
