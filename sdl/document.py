@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from sdl.diagnostics import Report
+from sdl.ontology.project_ontology import find_ontology, load_project_ontology
 from sdl.schema.envelope import (
     CORE_VERSIONS,
     detect_version,
@@ -28,6 +29,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 SCHEMA_PATHS = {
     "0.2": PACKAGE_ROOT / "schema" / "sdl-0.2.schema.json",
     "1.0": PACKAGE_ROOT / "schema" / "sdl-1.0.schema.json",
+    "1.1": PACKAGE_ROOT / "schema" / "sdl-1.1.schema.json",
 }
 
 
@@ -82,7 +84,9 @@ def validate_path(path: Path, schemas: dict[str, dict[str, Any]]) -> Report:
     validate_json_schema(parsed, file_label, report, schema)
 
     identifier = document_id(kind, parsed.data)
-    if version == "1.0":
+    if version in ("1.0", "1.1"):
+        # Core 1.1 is additive over Core 1.0: the same semantic analysis serves
+        # both, and the ontology rules are layered on top below.
         document = Document10(
             path=path.resolve(),
             rel=file_label,
@@ -100,6 +104,29 @@ def validate_path(path: Path, schemas: dict[str, dict[str, Any]]) -> Report:
             id=identifier,
         )
         analyze_core_0_2(document, report, schema)
+
+    # The project ontology (specification section 10.3) is a governance file
+    # next to the project document. Its document-level rules — SDL-E800 for a
+    # relation name outside the closed vocabulary, SDL-E802 for any shape that
+    # is not a narrowing — are judged here, at the document boundary, so that
+    # they are visible on every path that validates a document. The SDL-E801
+    # check that judges the forbidden relations against the relations actually
+    # in use is an IR-level check (OntologyChecker), and runs on the compiled
+    # graph, never on YAML text (correction D).
+    ontology_path = find_ontology(path)
+    if ontology_path is not None:
+        _, ontology_report = load_project_ontology(ontology_path)
+        for diagnostic in ontology_report.diagnostics:
+            report.add(
+                diagnostic.phase,
+                diagnostic.severity,
+                diagnostic.code,
+                diagnostic.message,
+                diagnostic.file,
+                diagnostic.line,
+                diagnostic.column,
+                diagnostic.pointer,
+            )
 
     return report
 

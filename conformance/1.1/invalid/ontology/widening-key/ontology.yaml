@@ -1,0 +1,7 @@
+# A shape that does more than narrow is refused: 'required_relations' would
+# extend the document model beyond the narrowing-only contract of section 10.3.
+ontology:
+  forbidden_relations:
+    - CALLS
+  required_relations:
+    - MAGIC_CONNECTS

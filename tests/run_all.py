@@ -6,8 +6,17 @@ Exits non-zero if any check fails. The checks are:
 
 1. the Core 0.2 conformance suite
 2. the Core 1.0 conformance suite
-3. the Semantic Firewall self-check
-4. validation of every document under ``examples/``
+3. the Core 1.1 conformance suite
+4. the Semantic Firewall self-check
+5. the package structure check
+6. the pipeline integration test
+7. the ontology layer test
+8. the code generation test
+9. the SDL runtime test
+10. the assignability test
+11. the compatibility test
+12. the proposal recipes
+13. validation of every document under ``examples/``
 """
 
 from __future__ import annotations
@@ -87,6 +96,15 @@ def main() -> int:
     )
     results.append(
         (
+            "Core 1.1 conformance",
+            _run(
+                "Core 1.1 conformance suite",
+                [sys.executable, "-m", "sdl", "validate", "--cases", "conformance/1.1/cases.yaml"],
+            ),
+        )
+    )
+    results.append(
+        (
             "Semantic Firewall self-check",
             _run(
                 "Semantic Firewall self-check",
@@ -109,6 +127,15 @@ def main() -> int:
             _run(
                 "Pipeline integration test",
                 [sys.executable, "tests/test_integration.py"],
+            ),
+        )
+    )
+    results.append(
+        (
+            "Ontology",
+            _run(
+                "Ontology layer test",
+                [sys.executable, "tests/test_ontology.py"],
             ),
         )
     )

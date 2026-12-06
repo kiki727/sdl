@@ -42,18 +42,20 @@ Any change to the implementation **must** be followed by:
 python tests/run_all.py
 ```
 
-Required result: **all eleven groups pass**.
+Required result: **all thirteen groups pass**.
 
 * Core 0.2 conformance: 30/30
 * Core 1.0 conformance: 31/31
+* Core 1.1 conformance: 5/5
 * Proposal protocol self-check: 18/18
-* Package structure: 6/6
+* Package structure: 7/7
 * Pipeline integration: 24/24
+* Ontology: 23/23
 * Code generation: 39/39
 * SDL runtime: 10/10
 * Assignability: 20/20
 * Compatibility: 15/15
-* Proposal recipes: 99/99
+* Proposal recipes: 101/101
 * Every example document validates
 * The test suite changes nothing in the repository
 
@@ -73,7 +75,7 @@ registry with a description and document it in the conformance README.
 | `VERSION` | The current core version. Single source of truth. |
 | `spec/` | The current specification and the version policy. |
 | `sdl/` | The implementation, one package, layered. |
-| `conformance/` | The conformance suites for Core 0.2 and Core 1.0. |
+| `conformance/` | The conformance suites for Core 0.2, Core 1.0 and Core 1.1. |
 | `examples/` | Reference architectures. |
 | `tests/` | The firewall self-check and the runner. |
 | `archive/` | Superseded material. Read only. |

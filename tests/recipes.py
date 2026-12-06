@@ -515,6 +515,34 @@ def setup_with_farewell_implementation(root: Path) -> None:
     )
 
 
+def _write_ontology(root: Path, forbidden: str) -> None:
+    """Write the project's narrowing-only governance file (section 10.3)."""
+    (root / "ontology.yaml").write_text(
+        f"ontology:\n  forbidden_relations:\n    - {forbidden}\n",
+        encoding="utf-8",
+    )
+
+
+def setup_with_forbidden_calls(root: Path) -> None:
+    """The project forbids the CALLS relation.
+
+    The hello flow uses CALLS exactly once, so the project is out of
+    compliance with its own governance file from the start: every proposal
+    against it is refused in the semantic phase, fail closed.
+    """
+    _write_ontology(root, "CALLS")
+
+
+def setup_with_forbidden_depends_on(root: Path) -> None:
+    """The project forbids the DEPENDS_ON relation.
+
+    The hello project has no module documents, so it never produces a
+    DEPENDS_ON edge: the narrowing is a real governance decision that the
+    project never exercises, and the protocol carries on.
+    """
+    _write_ontology(root, "DEPENDS_ON")
+
+
 # ---------------------------------------------------------------------------
 # The recipes.
 # ---------------------------------------------------------------------------
@@ -1979,5 +2007,35 @@ RECIPES: list[Recipe] = [
         patches=[],
         expect="accepted",
         version="1.0.0",
+    ),
+    # -- project ontology (spec section 10) ----------------------------------
+    Recipe(
+        name="forbid a relation the project uses",
+        rule="§10.3 the semantic simulation enforces the project ontology",
+        patches=[
+            Patch(
+                target="flow.sdl.yaml:steps[greet].condition",
+                action=ADD,
+                value='name != ""',
+            )
+        ],
+        setup=setup_with_forbidden_calls,
+        expect="rejected",
+        phase="semantic",
+        code="SDL-E801",
+    ),
+    Recipe(
+        name="forbid a relation the project never exercises",
+        rule="§10.3 a narrowing the project never exercises is inert",
+        patches=[
+            Patch(
+                target="flow.sdl.yaml:steps[greet].condition",
+                action=ADD,
+                value='name != ""',
+            )
+        ],
+        setup=setup_with_forbidden_depends_on,
+        expect="accepted",
+        version="1.0.1",
     ),
 ]

@@ -12,8 +12,10 @@ from sdl.diagnostics import Report, json_pointer
 from sdl.types import expressions as sdl_types
 from sdl.yaml.subset import ParsedDocument, is_double_quoted, is_string_node, location, node_at
 
-#: Core versions this layer understands.
-CORE_VERSIONS = ("0.2", "1.0")
+#: Core versions this layer understands. Core 1.1 is additive over Core 1.0: a
+#: 1.1 document has the same shape as a 1.0 document and additionally obeys the
+#: ontology rules. Both envelope strings are accepted; "1.0" remains valid.
+CORE_VERSIONS = ("0.2", "1.0", "1.1")
 
 #: Document kinds valid in Core 0.2.
 KINDS_0_2 = ("project", "module", "interface", "types")
@@ -832,26 +834,36 @@ def validate_schema(
 
     if version == "0.2":
         return _validate_schema_0_2(parsed, file, report)
-    if version == "1.0":
-        return _validate_schema_1_0(parsed, file, report)
+    if version in ("1.0", "1.1"):
+        return _validate_schema_1_0(parsed, file, report, envelope=version)
 
     if version is None:
         _add(report, parsed, file, "schema", "SDL-E200", "Missing required field 'sdl'.", [])
     else:
+        expected = ", ".join(f'"{value}"' for value in CORE_VERSIONS)
         _add(
             report,
             parsed,
             file,
             "schema",
             "SDL-E200",
-            f'sdl must be the double-quoted string "0.2" or "1.0", got {version!r}.',
+            f"sdl must be a double-quoted core version ({expected}), got {version!r}.",
             ["sdl"],
         )
     return None
 
 
-def _validate_schema_1_0(parsed: ParsedDocument, file: str, report: Report) -> str | None:
-    """Run envelope and shape checks for a Core 1.0 document."""
+def _validate_schema_1_0(
+    parsed: ParsedDocument,
+    file: str,
+    report: Report,
+    envelope: str = "1.0",
+) -> str | None:
+    """Run envelope and shape checks for a Core 1.x document.
+
+    Core 1.1 is additive over Core 1.0, so the same shape checks serve both; only
+    the envelope string the document must declare differs.
+    """
     data = parsed.data
     if not isinstance(data, dict):
         _add(report, parsed, file, "schema", "SDL-E200", "Document must be a mapping.", [])
@@ -861,14 +873,14 @@ def _validate_schema_1_0(parsed: ParsedDocument, file: str, report: Report) -> s
     sdl_node = _node(parsed, ["sdl"])
     if sdl is None:
         _add(report, parsed, file, "schema", "SDL-E200", "Missing required field 'sdl'.", [])
-    elif not isinstance(sdl, str) or not is_double_quoted(sdl_node) or sdl != "1.0":
+    elif not isinstance(sdl, str) or not is_double_quoted(sdl_node) or sdl != envelope:
         _add(
             report,
             parsed,
             file,
             "schema",
             "SDL-E200",
-            'sdl must be the double-quoted string "1.0".',
+            f'sdl must be the double-quoted string "{envelope}".',
             ["sdl"],
         )
 

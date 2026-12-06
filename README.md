@@ -1,6 +1,6 @@
 # SDL — Specification Description Language
 
-**Core version: 1.0** (see [`VERSION`](VERSION) and [`spec/VERSIONING.md`](spec/VERSIONING.md))
+**Core version: 1.1** (see [`VERSION`](VERSION) and [`spec/VERSIONING.md`](spec/VERSIONING.md))
 
 SDL is a formal language for specifying software architecture and execution.
 A document is validated, lowered into the Canonical IR (a typed symbol graph),
@@ -17,16 +17,20 @@ Semantic Firewall rejecting the change.
 ## Current status — read this first
 
 The specification for Core 1.0 is **frozen and complete**
-([`spec/sdl-core-1.0.md`](spec/sdl-core-1.0.md)). The **implementation is not
-finished**. This repository tracks that gap explicitly rather than claiming
-readiness it does not have.
+([`spec/sdl-core-1.0.md`](spec/sdl-core-1.0.md)). Core 1.1
+([`spec/sdl-core-1.1.md`](spec/sdl-core-1.1.md)) is the **current**
+specification and is additive over Core 1.0: it inherits every 1.0 rule and adds
+the ontology layer (section 10, a controlled vocabulary of architectural relation
+kinds). A document that declares `sdl: "1.0"` remains valid. The
+**implementation is not finished**. This repository tracks that gap explicitly
+rather than claiming readiness it does not have.
 
 | Area | State | Notes |
 | :--- | :--- | :--- |
 | YAML subset (layer 0) | **Done** | Inherited from Core 0.2, proven by 30 conformance cases. |
-| Envelope + JSON Schema (layer 1) | **Done** | Separate schemas for Core 0.2 and Core 1.0. |
-| Document semantics (layer 2) | **Done for 1.0** | Scope, imports, types, flow rules, bindings. 31 conformance cases. |
-| AST parser (layer 3) | **Done** | Every Core 1.0 document kind, with source locations. |
+| Envelope + JSON Schema (layer 1) | **Done** | Separate schemas for Core 0.2, Core 1.0 and Core 1.1. |
+| Document semantics (layer 2) | **Done for 1.x** | Scope, imports, types, flow rules, bindings. 31 conformance cases. |
+| AST parser (layer 3) | **Done** | Every Core 1.x document kind, with source locations. |
 | Canonical IR lowering (layer 4) | **Done** | Nothing of the specification is lost. |
 | Reference resolution (layer 4) | **Done** | Repeatable, so the firewall can re-derive references. |
 | Determinism (layer 4) | **Done** | The same document always produces the same IR, byte for byte. |
@@ -35,6 +39,7 @@ readiness it does not have.
 | Code generation (layer 7) | **Done** | Three back ends: Python, NodeJS/TypeScript and Go. Types, interfaces, flows, implementations, runtime. The output is valid in its language, deterministic, and free of raw document text. |
 | Runtime (layer 7) | **Done** | The `execute` mode: the runtime executes the flows of the canonical IR directly, with the dynamic binding of section 6.2. |
 | Compatibility engine | **Done** | Section 5: the assignability rules of 0.2 §6.7, the signature compatibility of §5.2, the completeness of §5.3 and the version compatibility of §5.4. Fail closed: a Python signature the validator cannot read is `SDL-E607`, never a silent pass. |
+| Ontology layer (Core 1.1) | **Done** | The closed relation vocabulary exists (`sdl/ontology/vocabulary.py`, spec section 10) and the diagnostic family `SDL-E8xx` is registered. The IR integration is done: `sdl/ontology/ir_relations.py` maps the controlled edge kinds to the vocabulary and `sdl/validation/ontology_checker.py` rejects an edge whose endpoints the vocabulary does not declare (`SDL-E803`). The project `ontology.yaml` is done: `sdl/ontology/project_ontology.py` parses it and rejects an invented relation (`SDL-E800`) or a widening attempt (`SDL-E802`); a forbidden relation in use is `SDL-E801`, judged on the compiled IR. The proposal protocol enforces the ontology in its semantic simulation (`SDL-E801`), and the governance file is unreachable from a proposal by construction. The `conformance/1.1/` suite pins the document-level rules and two recipes pin the protocol-level governance. |
 
 Every row above is backed by a check in this repository. Run them with:
 
@@ -46,14 +51,16 @@ python tests/run_all.py
 | :--- | :--- |
 | Core 0.2 conformance | 30/30 |
 | Core 1.0 conformance | 31/31 |
+| Core 1.1 conformance | 5/5 |
 | Proposal protocol self-check | 18/18 |
-| Package structure | 6/6 |
+| Package structure | 7/7 |
 | Pipeline integration | 24/24 |
+| Ontology | 23/23 |
 | Code generation | 39/39 |
 | SDL runtime | 10/10 |
 | Assignability | 20/20 |
 | Compatibility | 15/15 |
-| Proposal recipes | 99/99 |
+| Proposal recipes | 101/101 |
 | Every example document | 22/22 validate |
 | Examples unchanged by the test suite | yes |
 
@@ -71,7 +78,9 @@ documents and the recipes check the *protocol*. See
 ```
 VERSION                     the current core version, single source of truth
 spec/                       the specifications
-  sdl-core-1.0.md           CURRENT specification
+  sdl-core-1.1.md           CURRENT specification
+  sdl-core-1.1-changelog.md what changed from 1.0 to 1.1
+  sdl-core-1.0.md           frozen, legacy envelope "1.0" still accepted
   sdl-core-1.0-changelog.md what changed from 0.3 to 1.0
   VERSIONING.md             version policy, migration tables, errata
 sdl/                        the implementation, one package, layered
@@ -79,6 +88,7 @@ sdl/                        the implementation, one package, layered
   schema/     layer 1       envelope, JSON Schema, shape checks
   types/      layer 2       type expression grammar
   semantics/  layer 2       scope, imports, types, flow rules, bindings
+  ontology/   Core 1.1      the closed relation vocabulary
   parser/     layer 3       YAML to AST
   lowering/   layer 4       AST to Canonical IR
   validation/ layer 5       the Semantic Firewall
@@ -90,6 +100,7 @@ sdl/                        the implementation, one package, layered
 conformance/
   0.2/                      the Core 0.2 conformance baseline
   1.0/                      the Core 1.0 conformance suite
+  1.1/                      the Core 1.1 conformance suite (the ontology)
 examples/                   reference architectures
   payment_system/           a Python backend target
   hero_site/                a TypeScript backend target
@@ -214,6 +225,7 @@ python -m sdl propose examples/hero_site/proposal.sdl.yaml --json
 # run the conformance suites
 python -m sdl validate --cases conformance/0.2/cases.yaml
 python -m sdl validate --cases conformance/1.0/cases.yaml
+python -m sdl validate --cases conformance/1.1/cases.yaml
 
 # run every check in the repository
 python tests/run_all.py
@@ -229,10 +241,11 @@ binding. See [`examples/payment_system/README.md`](examples/payment_system/READM
 
 There are exactly two version axes, and the repository used to confuse them.
 
-* **Core version** — the SDL language specification. The current one is `1.0`.
+* **Core version** — the SDL language specification. The current one is `1.1`.
   It is recorded in [`VERSION`](VERSION) and in `sdl.__version__`.
 * **Envelope version** — the value of the `sdl` field in a document. It always
-  equals the Core version, so a Core 1.0 document declares `sdl: "1.0"`.
+  equals the Core version, so a Core 1.1 document declares `sdl: "1.1"`. The
+  toolchain also accepts `"1.0"` as legacy: a Minor bump is backward compatible.
 
 Core 0.3 was renamed to Core 1.0 during development, but the rename never
 reached the filename, the envelope string or the section headings. That is now

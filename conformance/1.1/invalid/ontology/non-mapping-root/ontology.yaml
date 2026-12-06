@@ -1,0 +1,4 @@
+# The governance file is parsed with the same safe YAML subset as every SDL
+# document; a root that is not a mapping is a widening attempt (section 10.3).
+- CALLS
+- IMPLEMENTS

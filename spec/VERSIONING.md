@@ -12,15 +12,18 @@ and `SDL Core 1.0`). They are now strictly separated.
 
 | Axis | Name | Where it lives | Example |
 | :--- | :--- | :--- | :--- |
-| **Core version** | The SDL language specification version | `spec/sdl-core-<core>.md`, root `VERSION` | `1.0` |
-| **Envelope version** | The value of the `sdl` field in a document | The document itself | `"1.0"` |
+| **Core version** | The SDL language specification version | `spec/sdl-core-<core>.md`, root `VERSION` | `1.1` |
+| **Envelope version** | The value of the `sdl` field in a document | The document itself | `"1.1"` |
 | **Document version** | The `version` field of a project/module/interface | The document | `"1.0.0"` |
 
 **Rule 1.1 — The envelope version always equals the Core version.**
-An SDL document that declares `sdl: "1.0"` is a Core 1.0 document.
+An SDL document that declares `sdl: "1.1"` is a Core 1.1 document. A document
+that declares `sdl: "1.0"` is a Core 1.0 document and remains valid, because
+the toolchain accepts every past Core envelope as legacy (semver: a Minor bump
+is backward compatible).
 
 **Rule 1.2 — The root `VERSION` file always equals the current Core version.**
-`VERSION` contains `1.0` with no trailing content beyond the newline. It is the
+`VERSION` contains `1.1` with no trailing content beyond the newline. It is the
 single source of truth for the Core version of the working tree.
 
 **Rule 1.3 — The document `version` field is independent.**
@@ -35,7 +38,8 @@ the rules the document must obey.
 | 0.1 | Superseded | `archive/specs/sdl-core-0.1.md` | `sdl: "0.1"` | Initial formal draft. No schema, no validator. |
 | 0.2 | Superseded, **reference baseline** | `archive/specs/sdl-core-0.2.md` | `sdl: "0.2"` | Language foundations. Fully implemented — see `conformance/0.2/`. |
 | 0.3 | Superseded, never released | `archive/specs/sdl-core-0.3.md` | `sdl: "0.3"` | Renamed to 1.0 mid-development. The envelope string was never updated. |
-| **1.0** | **Current** | `spec/sdl-core-1.0.md` | `sdl: "1.0"` | Adds flow semantics, interface compatibility, implementations/bindings, LLM proposal protocol. |
+| 1.0 | Superseded, **legacy accepted** | `spec/sdl-core-1.0.md` | `sdl: "1.0"` | Adds flow semantics, interface compatibility, implementations/bindings, LLM proposal protocol. |
+| **1.1** | **Current** | `spec/sdl-core-1.1.md` | `sdl: "1.1"` | Adds the ontology layer (section 10): a closed, controlled vocabulary of architectural relation kinds. Additive over 1.0. |
 
 Core 0.3 was renamed to 1.0 because the language had reached the feature
 completeness required for a stable release. The rename was applied to the
@@ -46,12 +50,13 @@ see `spec/sdl-core-1.0-changelog.md` for the full list of changes.
 
 ## 3. Current version
 
-**Core 1.0** is the current version.
+**Core 1.1** is the current version.
 
-- Specification: `spec/sdl-core-1.0.md`
-- Implementation: `sdl/` (package `sdl`, `__version__ == "1.0"`)
-- Conformance baseline for 0.2: `conformance/0.2/` (the 0.2 rules remain normative for the 0.2 subset that 1.0 inherits)
+- Specification: `spec/sdl-core-1.1.md`
+- Implementation: `sdl/` (package `sdl`, `__version__ == "1.1"`)
+- Conformance baseline for 0.2: `conformance/0.2/` (the 0.2 rules remain normative for the 0.2 subset that 1.x inherits)
 - Conformance suite for 1.0: `conformance/1.0/`
+- Legacy envelope: a document declaring `sdl: "1.0"` remains valid forever; the toolchain accepts every past Core envelope.
 
 ## 4. Migration
 
@@ -81,6 +86,29 @@ envelope rename.
 
 Only the envelope string and the section headings changed. The normative rules
 are identical. See `spec/sdl-core-1.0-changelog.md`.
+
+### 4.3 From 1.0 to 1.1
+
+Core 1.1 is **additive**: it inherits every rule, shape and diagnostic of Core
+1.0 unchanged and adds exactly one feature — the ontology layer of specification
+section 10 (a closed, controlled vocabulary of architectural relation kinds).
+
+| 1.0 | 1.1 |
+| :--- | :--- |
+| `sdl: "1.0"` | `sdl: "1.1"` (a `"1.0"` document remains valid) |
+| — | section 10: the closed relation vocabulary (`DEPENDS_ON`, `IMPLEMENTS`, `CALLS`, `RETURNS`, `HAS_PARAMETER`), closedness rules, narrowing-only project ontology |
+| — | diagnostic family `SDL-E8xx` |
+
+No existing document must change to stay valid. A project that wants the ontology
+prohibitions declares an `ontology.yaml` (specification section 10.3); a missing
+file means "Core vocabulary, no prohibitions" and is valid.
+
+**Semver policy for the vocabulary.** The closed relation vocabulary of section
+10.1 is part of the language. Adding, removing or renaming a relation kind, or
+changing its category, source or target, is a change to a *defined vocabulary*
+and requires a **Major** Core bump (2.0). Adding functionality that does not
+change the vocabulary is a **Minor** bump (1.2, 1.3, …). The two axes are kept
+strictly separate: *more features* is Minor, *different vocabulary* is Major.
 
 ## 5. Errata against superseded specifications
 

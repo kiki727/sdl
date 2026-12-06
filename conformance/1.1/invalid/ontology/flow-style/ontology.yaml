@@ -1,0 +1,5 @@
+# The governance file carries no envelope of its own, but it is still parsed
+# with the safe YAML subset of Core 0.2 section 2: a flow-style collection is
+# refused exactly as it would be in an SDL document.
+ontology:
+  forbidden_relations: [CALLS, IMPLEMENTS]

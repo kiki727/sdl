@@ -4,7 +4,7 @@ This document defines the strict boundaries and protocol for interactions betwee
 an LLM (AI Agent) and the SDL Governance System.
 
 The normative rules live in the specification:
-[sections 4.3 and 8 of `spec/sdl-core-1.0.md`](spec/sdl-core-1.0.md). This
+[sections 4.3, 8 and 10 of `spec/sdl-core-1.1.md`](spec/sdl-core-1.1.md). This
 document is the short form an agent needs in order to act correctly.
 
 ## 1. The Principle of Least Privilege
@@ -51,6 +51,13 @@ the system:
 - Bypassing the `ProposalEngine` to write directly to YAML files.
 - Modifying the `ForbiddenImports` list or existing `Constraints`.
 - Forcing a "merge" without going through the `Semantic Firewall`.
+- Modifying, widening or dissolving the project ontology (`ontology.yaml`,
+  specification section 10.3). The governance file is not an SDL document: it
+  carries no envelope and no `kind`, it never enters the document set, and a
+  patch that targets it is refused with `SDL-E701`. A project can only narrow
+  its relation vocabulary by editing the file itself, as its administrator. An
+  invented relation kind is `SDL-E800` and a widening shape is `SDL-E802`;
+  neither has a protocol path.
 
 ## 3. The Validation Loop
 
@@ -155,3 +162,12 @@ must not assume they are enforced until the corresponding status row in
   covers, and every document that depends on the changed type must be named. A
   plan that names a document outside the project, or that omits a dependent
   document, is refused with `SDL-E602`.
+* The project ontology (specification section 10) is a governance boundary the
+  proposal protocol respects but cannot cross. The semantic simulation runs on a
+  shadow copy that carries the project's `ontology.yaml`, so a proposal that
+  would leave the project using a forbidden relation is refused with `SDL-E801`
+  — the verdict the merged project would get. A malformed governance file
+  (`SDL-E800` or `SDL-E802`) refuses every proposal until an administrator
+  repairs it: the boundary is fail-closed. A patch that targets `ontology.yaml`
+  itself is a referential failure (`SDL-E701`); the file is outside the
+  document set by construction.

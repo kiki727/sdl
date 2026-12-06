@@ -20,6 +20,11 @@ from sdl.document import load_schemas, validate_path
 from sdl.ir.graph import SymbolGraph
 from sdl.lowering.resolver import SymbolResolver
 from sdl.lowering.symbol_builder import SymbolBuilder
+from sdl.ontology.project_ontology import (
+    ProjectOntology,
+    find_ontology,
+    load_project_ontology,
+)
 from sdl.parser.ast import ASTImport, ASTNode, ASTProject
 from sdl.parser.yaml_parser import SDLYamlParser, SDLParserError
 from sdl.validation.validator import SDLValidator
@@ -131,6 +136,16 @@ def compile_project(
     report = Report()
     schemas = schemas if schemas is not None else load_schemas()
 
+    # The project ontology (specification section 10.3) is a governance file
+    # next to the project document: it may only narrow the closed relation
+    # vocabulary. Its document-level rules (SDL-E800/E802) are reported through
+    # validate_path below; the narrowing itself is judged against the compiled
+    # IR here, as SDL-E801, by the OntologyChecker the validator runs.
+    ontology = ProjectOntology()
+    ontology_path = find_ontology(entry)
+    if ontology_path is not None:
+        ontology, _ = load_project_ontology(ontology_path)
+
     if validate_documents:
         document_report = validate_path(entry, schemas)
         for diagnostic in document_report.diagnostics:
@@ -169,7 +184,7 @@ def compile_project(
             _owner_name(graph, unresolved.source),
         )
 
-    validator = SDLValidator(graph, entry.parent)
+    validator = SDLValidator(graph, entry.parent, ontology)
     firewall_report = validator.validate_all()
     for diagnostic in firewall_report.errors:
         report.add(

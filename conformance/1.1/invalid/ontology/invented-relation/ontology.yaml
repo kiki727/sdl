@@ -1,0 +1,5 @@
+# The vocabulary is closed: a project can only narrow it. MAGIC_CONNECTS is
+# an invented relation kind, which no project may introduce (section 10.3).
+ontology:
+  forbidden_relations:
+    - MAGIC_CONNECTS

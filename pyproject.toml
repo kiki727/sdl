@@ -32,6 +32,7 @@ packages = [
     "sdl.flow",
     "sdl.ir",
     "sdl.lowering",
+    "sdl.ontology",
     "sdl.parser",
     "sdl.proposal",
     "sdl.schema",

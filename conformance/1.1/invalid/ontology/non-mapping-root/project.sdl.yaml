@@ -1,0 +1,6 @@
+sdl: "1.1"
+kind: project
+
+project:
+  id: conformance_project
+  version: "1.0.0"

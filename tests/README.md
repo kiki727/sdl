@@ -10,15 +10,17 @@ This runs, in order:
 
 1. the Core 0.2 conformance suite — 30 cases
 2. the Core 1.0 conformance suite — 31 cases
-3. the proposal protocol self-check — 18 checks
-4. the package structure check — 6 checks
-5. the pipeline integration test — 24 checks
-6. the code generation test — 39 checks
-7. the SDL runtime test — 10 checks
-8. the assignability test — 20 checks
-9. the compatibility test — 15 checks
-10. the proposal recipes — 99 checks
-11. validation of every example document
+3. the Core 1.1 conformance suite — 5 cases (the ontology)
+4. the proposal protocol self-check — 18 checks
+5. the package structure check — 7 checks
+6. the pipeline integration test — 24 checks
+7. the ontology layer test — 23 checks
+8. the code generation test — 39 checks
+9. the SDL runtime test — 10 checks
+10. the assignability test — 20 checks
+11. the compatibility test — 15 checks
+12. the proposal recipes — 101 checks
+13. validation of every example document
 
 It exits non-zero if any of the groups fails.
 
@@ -37,9 +39,11 @@ proposal works on a temporary copy of the project.
 ```powershell
 python -m sdl validate --cases conformance/0.2/cases.yaml
 python -m sdl validate --cases conformance/1.0/cases.yaml
+python -m sdl validate --cases conformance/1.1/cases.yaml
 python tests/test_verification.py
 python tests/test_package.py
 python tests/test_integration.py
+python tests/test_ontology.py
 python tests/test_recipes.py
 ```
 
@@ -109,6 +113,7 @@ repository.
 | `test_recipes.py` | The runner of the recipes. |
 | `test_package.py` | Structural invariants: the version, the layers, the packaged schemas, the diagnostic registry. |
 | `test_integration.py` | The end to end pipeline: documents in, canonical IR out. |
+| `test_ontology.py` | The ontology layer: the closed vocabulary, the project document, the governance boundary. |
 | `test_codegen.py` | The back ends: valid source, deterministic source, no raw text. |
 | `test_runtime.py` | The runtime: the order of the steps, the conditions, the error strategies, the mandatory outputs. |
 | `test_assignability.py` | The assignability rules of Core 0.2 section 6.7. |

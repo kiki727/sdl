@@ -443,7 +443,15 @@ class SymbolBuilder:
             if method_id is None:
                 continue
             self._add_edge(EdgeKind.CONTAINS, interface_id, method_id)
-            self._add_edge(EdgeKind.IMPLEMENTS, method_id, interface_id)
+            # The membership of a method in an interface is a structural relation,
+            # carried by the CONTAINS edge above. It is deliberately NOT an
+            # IMPLEMENTS edge: specification section 9.2.2 — and the closed
+            # vocabulary of section 10.1 — define IMPLEMENTS as
+            # Implementation -> Interface, the contract realization that the
+            # resolver derives from the project bindings. A Method at the source
+            # of IMPLEMENTS would violate the relation's declared source kind and
+            # is rejected by the ontology endpoint check (SDL-E803), so the
+            # builder does not create it.
 
     def _flow_edges(self, node: ASTFlow) -> None:
         flow_id = self.graph.resolve_symbol(node.id)

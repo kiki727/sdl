@@ -102,8 +102,17 @@ CODES_1_0: dict[str, str] = {
     "SDL-W201": "Implementation declares methods not present in the interface",
 }
 
+#: Core 1.1 additions (spec/sdl-core-1.1.md): the ontology layer. These codes
+#: govern the closed relation vocabulary and are emitted by the ontology checks.
+CODES_1_1: dict[str, str] = {
+    "SDL-E800": "Relation kind is not part of the closed vocabulary",
+    "SDL-E801": "Relation kind is forbidden by the project ontology",
+    "SDL-E802": "Project ontology widens the closed relation vocabulary",
+    "SDL-E803": "Relation kind used with an invalid source or target kind",
+}
+
 #: The complete registry.
-DIAGNOSTIC_CODES: dict[str, str] = {**CODES_0_2, **CODES_1_0}
+DIAGNOSTIC_CODES: dict[str, str] = {**CODES_0_2, **CODES_1_0, **CODES_1_1}
 
 #: Codes that were reserved by 0.2 for a later core and are not emitted by
 #: the document validation layers.

@@ -34,6 +34,7 @@ from typing import Any
 
 from sdl.diagnostics import Diagnostic
 from sdl.documents import DocumentSet, load_document_set
+from sdl.ontology.project_ontology import ONTOLOGY_FILENAME, find_ontology
 from sdl.proposal import references
 from sdl.proposal.document_patcher import (
     DocumentPatchError,
@@ -277,6 +278,15 @@ class ProposalEngine:
         virtual specification could not be checked against the contracts of
         section 5, because the realization of an implementation is code, not
         specification.
+
+        The project ontology (specification section 10.3) is copied as well.
+        It is a governance file, not a document of the proposal protocol: a
+        patch can never reach it, and the merge never writes it. The semantic
+        simulation must still see it, so that a proposal which would put a
+        forbidden relation in use is rejected (SDL-E801) exactly as the merged
+        project would be, and a governance file that is itself malformed
+        (SDL-E800/E802) refuses every proposal until an administrator repairs
+        it.
         """
         for relative, document in shadow.documents.items():
             target = root / relative
@@ -290,6 +300,10 @@ class ProposalEngine:
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(origin.read_bytes())
+
+        ontology = find_ontology(self.entry)
+        if ontology is not None:
+            (root / ONTOLOGY_FILENAME).write_bytes(ontology.read_bytes())
 
         return root / self.entry.name
 

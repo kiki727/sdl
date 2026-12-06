@@ -1,0 +1,40 @@
+# SDL Core 1.1 conformance manifest.
+#
+# Run with:
+#     python -m sdl.cli.validate --cases conformance/1.1/cases.yaml
+#
+# Core 1.1 is additive over Core 1.0: this suite carries only the rules that
+# 1.1 adds — the project ontology of specification section 10. The document
+# layers that 1.1 inherits from Core 1.0 are checked by
+# conformance/1.0/cases.yaml, and the frozen 1.0 contract stays there.
+#
+# A case with "valid: true" must produce no errors.
+# A case with "valid: false" must produce at least one diagnostic with the
+# given code, and the given phase when a phase is specified.
+
+cases:
+  # -- the narrowing-only governance file (spec section 10.3) ----------------
+  - path: valid/ontology-narrowing/project.sdl.yaml
+    valid: true
+
+  # -- SDL-E800: an invented relation kind ----------------------------------
+  - path: invalid/ontology/invented-relation/project.sdl.yaml
+    valid: false
+    code: SDL-E800
+    phase: ontology
+
+  # -- SDL-E802: a shape that widens the vocabulary ---------------------------
+  - path: invalid/ontology/widening-key/project.sdl.yaml
+    valid: false
+    code: SDL-E802
+    phase: ontology
+  - path: invalid/ontology/non-mapping-root/project.sdl.yaml
+    valid: false
+    code: SDL-E802
+    phase: ontology
+
+  # -- the governance file uses the same YAML subset (Core 0.2 section 2) -----
+  - path: invalid/ontology/flow-style/project.sdl.yaml
+    valid: false
+    code: SDL-E102
+    phase: syntax

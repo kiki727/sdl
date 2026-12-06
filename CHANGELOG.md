@@ -41,9 +41,47 @@ version in `VERSION` is the current core version of the working tree.
   interface method (`Interface::method`) through the bindings table, as section
   6.2 requires and as the interpreter already did. The generated dispatcher had
   looked the whole name up directly, which only worked for a module function.
+* The architecture checker of the Semantic Firewall is now relation-aware: it
+  iterates the controlled edges through the ontology bridge and keys the
+  `SDL-E601` narrowing on the `DEPENDS_ON` relation of the closed vocabulary
+  rather than on a hard-coded edge kind. The behaviour is unchanged; the
+  architectural layer now follows the vocabulary of section 10, and the point
+  where the project ontology will narrow it (`SDL-E801`) is documented.
 
 ### Added
 
+* The **Core 1.1 conformance suite** (`conformance/1.1/`): five cases that pin
+  the ontology rules of specification section 10.3 at the document boundary —
+  an invented relation kind (`SDL-E800`), two widening shapes (`SDL-E802`), the
+  YAML subset applied to the governance file itself (`SDL-E102`), and a
+  well-formed narrowing that validates cleanly. The frozen Core 1.0 suite is
+  untouched: 1.1 is additive, so its new rules live in their own manifest. Two
+  new **recipes** pin the protocol-level governance: a project that forbids a
+  relation it uses refuses every proposal (`SDL-E801`, semantic phase), and a
+  project that forbids a relation it never exercises merges as usual.
+* The **proposal protocol now enforces the project ontology** (specification
+  sections 10.2–10.3). The semantic simulation of `ProposalEngine` runs on a
+  shadow copy that carries the project's `ontology.yaml`, so a proposal that
+  would leave the project using a forbidden relation is refused with `SDL-E801`
+  — the verdict the merged project would get — and a malformed governance file
+  (`SDL-E800`/`SDL-E802`) refuses every proposal until an administrator
+  repairs it. The governance file itself stays outside the protocol by
+  construction: it is not an SDL document, so a patch that targets it is a
+  referential failure (`SDL-E701`). `LLM_CONTRACT.md` documents the boundary.
+* The **project ontology document** (`sdl/ontology/project_ontology.py`,
+  specification section 10.3): a project may declare an `ontology.yaml` beside
+  its project document, listing the relation kinds it forbids. The document can
+  only narrow the closed relation vocabulary of section 10.1 — a relation name
+  outside the vocabulary is `SDL-E800`, any shape that is not a narrowing is
+  `SDL-E802`, and a missing file is the valid Core default. The prohibitions are
+  judged against the Canonical IR, never against YAML text: an `OntologyChecker`
+  wired into `SDLValidator` reports `SDL-E801` for every controlled edge whose
+  relation the project forbids, and `validate_path` reports the document-level
+  rules, so they are visible on every path that validates a document.
+* `sdl/ontology/project_ontology.py` — `ProjectOntology`, the loader
+  `load_project_ontology` and the sibling-discovery helper `find_ontology`;
+  `compile_project` threads the discovered ontology into the validator, and
+  `validate_path` reports its document-level diagnostics.
 * The **NodeJS/TypeScript back end** (`sdl/backends/codegen/typescript_gen.py`),
   selected by `backend.target: nodejs`. It generates the types as interfaces,
   an SDL enum as a union type and a `const` object, the interfaces as
@@ -109,9 +147,40 @@ version in `VERSION` is the current core version of the working tree.
   implementation (accepted) and at a TypeScript one (`SDL-E606`).
 * `tests/test_assignability.py` — the expression-level rules, now including the
   expansion of an alias, of an alias of an `Optional`, and of an alias cycle.
+* **Core 1.1: the ontology layer.** The closed relation vocabulary of
+  specification section 10 (`sdl/ontology/vocabulary.py`): `DEPENDS_ON`,
+  `IMPLEMENTS`, `CALLS` (architectural) and `RETURNS`, `HAS_PARAMETER`
+  (signature-level), each recorded with its category, source kind, target kind
+  and semantics. The vocabulary is a governance boundary: a project may only
+  narrow it, never widen it, and a relation outside it is a hard error
+  (`SDL-E800`–`SDL-E803`, the new `CODES_1_1` family in
+  `sdl/diagnostics.py`). Changing the vocabulary itself requires a specification
+  amendment and a Major Core bump; see `spec/VERSIONING.md` §4.3.
+* The Core version is now **1.1**: `VERSION`, `__version__`, the accepted
+  envelope set (`CORE_VERSIONS`), the document schema
+  (`sdl/schema/sdl-1.1.schema.json`) and the current specification
+  (`spec/sdl-core-1.1.md`). Core 1.1 is additive over Core 1.0: a document
+  that declares `sdl: "1.0"` remains valid, and `spec/sdl-core-1.0.md` stays
+  frozen.
+* The ontology layer is integrated into the Canonical IR:
+  `sdl/ontology/ir_relations.py` maps the controlled edge kinds to the closed
+  vocabulary and validates that every controlled edge connects the source and
+  target kinds the vocabulary declares, and `sdl/validation/ontology_checker.py`
+  reports the violations as `SDL-E803` through the Semantic Firewall. The check
+  consumes the typed relations of the IR, never document text. `tests/
+  test_ontology.py` (11 checks) pins the vocabulary contract, the bridge and the
+  endpoint check; the ontology group is registered in `tests/run_all.py`.
 
 ### Fixed
 
+* The lowering no longer builds an `IMPLEMENTS` edge from a method to its
+  interface (`sdl/lowering/symbol_builder.py`). The membership of a method in an
+  interface is the structural `CONTAINS` relation the builder already emits;
+  `IMPLEMENTS` is defined by specification section 9.2.2 and the closed
+  vocabulary of section 10.1 as Implementation -> Interface, the contract
+  realization the resolver derives from the project bindings. No consumer read
+  the method-level edge, and the endpoint check (`SDL-E803`) would now reject
+  it, so it was a latent inconsistency rather than a feature.
 * A type expression that is a union or a nested generic keeps its members in
   both back ends. The resolver computed the shape of a field, of a flow input
   and of a `type` alias from the *resolved identifier*, which is a bare name, so

@@ -1,0 +1,6 @@
+# The project narrows the closed vocabulary: no module of this project may
+# depend on another module. The narrowing is a subset of the five relation
+# kinds of specification section 10.1, which is all a project may do.
+ontology:
+  forbidden_relations:
+    - DEPENDS_ON
