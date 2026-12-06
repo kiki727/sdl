@@ -11,7 +11,7 @@ This runs, in order:
 1. the Core 0.2 conformance suite — 30 cases
 2. the Core 1.0 conformance suite — 31 cases
 3. the Core 1.1 conformance suite — 5 cases (the ontology)
-4. the proposal protocol self-check — 18 checks
+4. the proposal protocol self-check — 19 checks
 5. the package structure check — 7 checks
 6. the pipeline integration test — 24 checks
 7. the ontology layer test — 23 checks
@@ -26,9 +26,11 @@ It exits non-zero if any of the groups fails.
 
 The code generation test runs the generated TypeScript with Node, which strips
 the types, and builds the generated Go with `go build ./...`. Those checks are
-skipped, with a printed note, when no Node with `--experimental-strip-types`
-(Node 22.6 and later) or no Go toolchain is on the `PATH`. Everything else
-needs only Python.
+reported as `SKIP`, not as passes, when no Node with `--experimental-strip-types`
+(Node 22.6 and later) or no Go toolchain is on the `PATH`, and the summary then
+reads `N/M checks passed, K skipped`. CI sets `SDL_REQUIRE_TOOLS`, which turns
+any skip into a failure: there, `39/39` really means thirty-nine checks ran.
+Everything else needs only Python.
 
 It also verifies that the test suite changed nothing in the repository. The
 proposal protocol writes to the documents, so every test that merges a

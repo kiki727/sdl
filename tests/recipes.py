@@ -80,6 +80,7 @@ class Outcome:
     result: ProposalResult
     project_version: str | None = None
     build_output: str = ""
+    build_exit: int = 0
 
     @property
     def ok(self) -> bool:
@@ -89,11 +90,19 @@ class Outcome:
         if recipe.expect == "accepted":
             if not result.accepted:
                 return False
+            # An approved proposal must have merged, and an unapproved one
+            # must not have. Without this the approval recipe would pass even
+            # if approval stopped being enforced.
+            if result.merged != recipe.approve:
+                return False
             if recipe.version is not None and self.project_version != recipe.version:
                 return False
-            if recipe.build_fails and "SDL-E605" not in self.build_output:
-                return False
-            if not recipe.build_fails and "SDL-E605" in self.build_output:
+            if recipe.build_fails:
+                if "SDL-E605" not in self.build_output:
+                    return False
+            elif self.build_exit != 0:
+                # The merged project must build. Grepping for SDL-E605 alone
+                # would let every other build failure pass unnoticed.
                 return False
             return True
         if result.accepted:
@@ -135,18 +144,19 @@ def run(recipe: Recipe) -> Outcome:
                     version = stripped.split(":", 1)[1].strip().strip('"').strip("'")
                     break
 
-        build_output = _build(root)
+        build_output, build_exit = _build(root)
 
         return Outcome(
             recipe=recipe,
             result=result,
             project_version=version,
             build_output=build_output,
+            build_exit=build_exit,
         )
 
 
-def _build(root: Path) -> str:
-    """The output of the build of a project."""
+def _build(root: Path) -> tuple[str, int]:
+    """The output and the exit code of the build of a project."""
     import contextlib
     import io
 
@@ -155,10 +165,11 @@ def _build(root: Path) -> str:
     stream = io.StringIO()
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
         try:
-            build(root / "project.sdl.yaml", root / "build")
+            exit_code = build(root / "project.sdl.yaml", root / "build")
         except Exception as error:  # noqa: BLE001 - the output is the result
             stream.write(str(error))
-    return stream.getvalue()
+            exit_code = 3
+    return stream.getvalue(), exit_code
 
 
 def run_all(recipes: list[Recipe]) -> list[Outcome]:

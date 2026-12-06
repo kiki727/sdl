@@ -7,11 +7,13 @@ and it must not carry anything the document wrote as raw text.
 from __future__ import annotations
 
 import ast
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import SkipTest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -283,8 +285,7 @@ def test_the_typescript_is_erasable() -> None:
 def test_the_generated_typescript_is_valid() -> None:
     """Every generated file must run under Node, which strips its types."""
     if not _node_supports_strip_types():
-        print("      SKIP: no Node with --experimental-strip-types on the PATH")
-        return
+        raise SkipTest("no Node with --experimental-strip-types on the PATH")
     _run_node(_generate_typescript(HERO_SITE))
     _run_node(_generate_typescript(TYPESCRIPT))
     _run_node(_generate_typescript(CONDITIONAL))
@@ -561,8 +562,7 @@ def test_the_go_generation_is_deterministic() -> None:
 def test_the_generated_go_is_valid() -> None:
     """Every generated project must build and vet with the Go toolchain."""
     if not _go_available():
-        print("      SKIP: no Go toolchain on the PATH")
-        return
+        raise SkipTest("no Go toolchain on the PATH")
     _run_go(_generate_go(PAYMENT))
     _run_go(_generate_go(HERO_SITE))
     _run_go(_generate_go(TYPESCRIPT))
@@ -677,8 +677,7 @@ def test_the_go_runtime_is_shipped() -> None:
 def test_the_go_runtime_dispatches_an_interface_method() -> None:
     """A generated flow must call the bound implementation at run time."""
     if not _go_available():
-        print("      SKIP: no Go toolchain on the PATH")
-        return
+        raise SkipTest("no Go toolchain on the PATH")
     files = _generate_go(TYPESCRIPT)
     module = files["go.mod"].split()[1]
     files["dispatch_test.go"] = GO_DISPATCH_TEST.replace("MODULE", module)
@@ -731,10 +730,17 @@ CHECKS = [
 def run_all() -> bool:
     print("=== SDL CODE GENERATION TEST ===")
     failures = 0
+    skipped = 0
     for check in CHECKS:
         name = check.__name__
         try:
             check()
+        except SkipTest as error:
+            # A check that needs a tool the PATH does not have is reported as
+            # a skip, not as a pass: 39/39 must mean that thirty-nine checks
+            # really ran.
+            skipped += 1
+            print(f"{name} | SKIP | {error}")
         except AssertionError as error:
             failures += 1
             print(f"{name} | FAIL | {error}")
@@ -744,7 +750,19 @@ def run_all() -> bool:
         else:
             print(f"{name} | PASS")
     print()
-    print(f"{len(CHECKS) - failures}/{len(CHECKS)} checks passed")
+    if skipped:
+        print(
+            f"{len(CHECKS) - failures - skipped}/{len(CHECKS)} checks passed, "
+            f"{skipped} skipped"
+        )
+        if os.environ.get("SDL_REQUIRE_TOOLS"):
+            # CI installs Node and Go, so a skip there means the runner is
+            # missing a tool it is supposed to have. Fail rather than report
+            # a smaller suite as a pass.
+            print("SDL_REQUIRE_TOOLS is set: a skipped check counts as a failure.")
+            return False
+    else:
+        print(f"{len(CHECKS) - failures}/{len(CHECKS)} checks passed")
     return failures == 0
 
 

@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
       - name: Install
         run: |
           python -m pip install --upgrade pip
@@ -34,3 +39,8 @@ jobs:
 
       - name: Run the check suite
         run: python tests/run_all.py
+        env:
+          # Node and Go are installed above, so a skipped check means the
+          # runner is missing a tool it must have: fail instead of passing
+          # with a smaller suite.
+          SDL_REQUIRE_TOOLS: "1"
