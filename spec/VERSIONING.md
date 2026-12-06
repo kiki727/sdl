@@ -19,8 +19,10 @@ and `SDL Core 1.0`). They are now strictly separated.
 **Rule 1.1 — The envelope version always equals the Core version.**
 An SDL document that declares `sdl: "1.1"` is a Core 1.1 document. A document
 that declares `sdl: "1.0"` is a Core 1.0 document and remains valid, because
-the toolchain accepts every past Core envelope as legacy (semver: a Minor bump
-is backward compatible).
+the toolchain accepts every past Core envelope it implements as legacy (semver:
+a Minor bump is backward compatible). The development-cycle string `0.3` was
+never a released Core version and is rejected (`SDL-E02`, see the errata
+below).
 
 **Rule 1.2 — The root `VERSION` file always equals the current Core version.**
 `VERSION` contains `1.1` with no trailing content beyond the newline. It is the
@@ -56,7 +58,7 @@ see `spec/sdl-core-1.0-changelog.md` for the full list of changes.
 - Implementation: `sdl/` (package `sdl`, `__version__ == "1.1"`)
 - Conformance baseline for 0.2: `conformance/0.2/` (the 0.2 rules remain normative for the 0.2 subset that 1.x inherits)
 - Conformance suite for 1.0: `conformance/1.0/`
-- Legacy envelope: a document declaring `sdl: "1.0"` remains valid forever; the toolchain accepts every past Core envelope.
+- Legacy envelope: a document declaring `sdl: "1.0"` remains valid forever; the toolchain accepts every past Core envelope it implements (`0.2`, `1.0`, `1.1`). The unreleased `0.3` envelope is rejected (`SDL-E02`).
 
 ## 4. Migration
 

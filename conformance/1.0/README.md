@@ -45,7 +45,8 @@ clean.
 | 0.2 §2 | No duplicate mapping keys | `SDL-E101` |
 | 0.2 §2 | No flow style collections | `SDL-E102` |
 | 0.2 §5 | No duplicate identifiers in a scope | `SDL-E211` |
-| 0.2 §5 | No identifier shadows another document | `SDL-E213` || 2.2.1 | A flow with outputs must declare `output_mapping` | `SDL-E503` |
+| 0.2 §5 | No identifier shadows another document | `SDL-E213` |
+| 2.2.1 | A flow with outputs must declare `output_mapping` | `SDL-E503` |
 | 2.2.1 | Every declared output must be populated | `SDL-E503` |
 | 2.3.3 | A mapping may only read state that exists | `SDL-E502` |
 | 3.2.1 | A condition must follow the expression grammar | `SDL-E504` |

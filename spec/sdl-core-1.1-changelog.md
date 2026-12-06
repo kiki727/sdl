@@ -16,6 +16,7 @@ a governance boundary. A document that declares `sdl: "1.0"` remains valid.
 | N1 | New §10 "Ontology: Controlled Relation Vocabulary" | Added. Defines the closed relation vocabulary (`DEPENDS_ON`, `IMPLEMENTS`, `CALLS` — architectural; `RETURNS`, `HAS_PARAMETER` — signature-level), each relation stated by its category, source kind, target kind and semantics; the closedness rules; and the project `ontology.yaml` that may only narrow the vocabulary. | The relation kinds listed illustratively in §9.2.2 were an unenforced list. The ontology layer makes the vocabulary normative and a governance boundary, so an architectural layer cannot invent a relation kind and a project cannot widen the language. |
 | N2 | §0, §2.1, §6.1.1, §6.2.1, §8.2 | `sdl: "1.0"` → `sdl: "1.1"` in all envelope examples of the specification. | Rule 1.1 of `spec/VERSIONING.md`: the envelope version equals the Core version. |
 | N3 | Title block | "SDL Core 1.0" → "SDL Core 1.1"; a lineage note records that Core 1.1 extends Core 1.0 and that `"1.0"` documents remain valid. | Lineage must be visible in the specification itself, not only in the version history. |
+| N4 | §8.4, phase 4 (Semantic Simulation) | "any rule from 0.2 or 1.0" → "any rule from 0.2, 1.0 or 1.1 — including the ontology of section 10". | The semantic simulation now enforces the ontology (§10); the frozen Core 1.0 text predates it. |
 
 ## 2. The closed relation vocabulary (§10.1)
 

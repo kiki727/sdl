@@ -9,10 +9,11 @@ may narrow it, and the narrowing that exists today is
 
 The signature-category relations (``RETURNS``, ``HAS_PARAMETER``) are checked
 by the type system, never here, and the endpoint closedness of every controlled
-relation is ``SDL-E803``, owned by the OntologyChecker. When the project
-ontology document (``ontology.yaml``) arrives, its forbidden relation kinds
-will be checked here as ``SDL-E801``, through the same relation-aware
-iteration.
+relation is ``SDL-E803``, owned by the OntologyChecker. The project ontology
+document (``ontology.yaml``) narrows the vocabulary further: its forbidden
+relation kinds are judged on the compiled IR by the OntologyChecker as
+``SDL-E801``, not here — the two narrowings are independent, and each violation
+is reported by the checker that owns it.
 
 The narrowing is keyed on the relations of the controlled vocabulary
 (:mod:`sdl.ontology`), not on the surface of the graph: an edge is judged

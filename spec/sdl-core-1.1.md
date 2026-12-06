@@ -470,7 +470,7 @@ Every proposal MUST pass through four validation phases before application:
 3. **Policy Check**: Checked against the `policy` section of the project document (§4.3).
     - If `disallow_breaking_changes: true`, and the patch changes the signature of an existing method $\rightarrow$ REJECTED.
     - If `forbidden_id_changes: true`, and the patch changes the `id` of an existing component $\rightarrow$ REJECTED.
-4. **Semantic Simulation**: Generation of a "virtual" new version of the specification (Current + Proposal) and running the reference validator. If the virtual specification violates any rule from 0.2 or 1.0 $\rightarrow$ REJECTED.
+4. **Semantic Simulation**: Generation of a "virtual" new version of the specification (Current + Proposal) and running the reference validator. If the virtual specification violates any rule from 0.2, 1.0 or 1.1 — including the ontology of section 10 — $\rightarrow$ REJECTED.
 
 ### 8.5 Acceptance and Merge
 
@@ -565,7 +565,8 @@ The vocabulary is closed in the strong sense:
 2. A relation kind used with a source or target kind that section 10.1 does not
    allow is a hard error (`SDL-E803`).
 3. A project may **narrow** the vocabulary — it may forbid relation kinds (for
-   example, forbid `CALLS` across module boundaries) — but it may never **widen**
+   example, forbid `CALLS` entirely; the narrowing is project-wide, there is no
+   scoping to a part of the project) — but it may never **widen**
    it. An attempt to widen the vocabulary is a hard error (`SDL-E802`).
 4. Changing the closed vocabulary itself — adding, removing or renaming a relation
    kind, or changing its category, source or target — is a **specification change**
@@ -604,6 +605,14 @@ ontology:
   written; the loader never invents entries.
 * A forbidden relation in use in the project's architecture is `SDL-E801`,
   judged on the Canonical IR like every other semantic rule.
+
+The project ontology and the architectural prohibitions of section 4.1 are two
+independent narrowings of the same vocabulary, and both must hold.
+`constraints.forbidden_imports` forbids specific `DEPENDS_ON` pairs — module A
+must not import module B (`SDL-E601`); `forbidden_relations` forbids a relation
+kind for the whole project — no `DEPENDS_ON` at all (`SDL-E801`). Forbidding
+the kind subsumes every pair of it; forbidding a pair says nothing about the
+kind.
 
 The file is parsed with the same safe YAML subset (section 1) as every other
 document, so a violation of that subset is reported with the registry's `SDL-E1xx`
