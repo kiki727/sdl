@@ -101,6 +101,89 @@ def test_the_resolver_is_repeatable() -> None:
     assert serialization.dumps(result.graph) == before, "the resolver is not repeatable"
 
 
+def test_the_build_is_identical_across_processes() -> None:
+    """The same project builds to the same bytes in another process.
+
+    In-process determinism is not enough. The hash seed of a Python process
+    is chosen when it starts, so a set that agrees with itself three times
+    in one process still iterates differently in the next one — and the code
+    generators walk the edges of the graph, which live in a set. The build
+    is run here in two fresh interpreters with different PYTHONHASHSEED
+    values, and the IR it writes and the code it generates must be byte for
+    byte the same.
+    """
+    import subprocess
+    import tempfile
+
+    def build(seed: str) -> dict[str, bytes]:
+        with tempfile.TemporaryDirectory(prefix="sdl-determinism-") as folder:
+            out = Path(folder)
+            completed = subprocess.run(
+                [sys.executable, "-m", "sdl", "build", str(PAYMENT), "--out", str(out)],
+                cwd=REPO_ROOT,
+                env=dict(os.environ, PYTHONHASHSEED=seed),
+                capture_output=True,
+                text=True,
+            )
+            assert completed.returncode == 0, completed.stdout + completed.stderr
+            return {
+                path.relative_to(out).as_posix(): path.read_bytes()
+                for path in sorted(out.rglob("*"))
+                if path.is_file()
+            }
+
+    first = build("0")
+    second = build("424242")
+
+    assert first, "the build wrote no output"
+    assert set(first) == set(second), (
+        f"the two builds wrote different files: {sorted(first)} vs {sorted(second)}"
+    )
+    for name in sorted(first):
+        assert first[name] == second[name], f"{name} differs between the two builds"
+
+
+def test_the_edge_order_is_stable_across_processes() -> None:
+    """The edges of a symbol come back in the same order in any process.
+
+    The edge indices of the graph are sets, and a set has no order: its
+    iteration depends on the hash seed the interpreter picked when it
+    started. Every checker walks those edges to build its report, so an
+    unordered index makes the *order* of the diagnostics of one build differ
+    from the next, even when the diagnostics themselves are identical. The
+    edges of every symbol are collected here in two fresh interpreters with
+    different PYTHONHASHSEED values and must come back in the same sequence.
+    """
+    import subprocess
+
+    script = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(REPO_ROOT)!r})\n"
+        "from sdl.compiler import compile_project\n"
+        f"graph = compile_project({str(PAYMENT)!r}).graph\n"
+        "for symbol in sorted(graph.symbols.values(), key=lambda item: item.qualified_name):\n"
+        "    for edge in graph.get_edges_from(symbol.id):\n"
+        "        print('>' + str(edge.id))\n"
+        "    for edge in graph.get_edges_to(symbol.id):\n"
+        "        print('<' + str(edge.id))\n"
+    )
+
+    sequences = []
+    for seed in ("0", "424242"):
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=REPO_ROOT,
+            env=dict(os.environ, PYTHONHASHSEED=seed),
+            capture_output=True,
+            text=True,
+        )
+        assert completed.returncode == 0, completed.stderr
+        sequences.append(completed.stdout.splitlines())
+
+    assert sequences[0], "the project produced no edges"
+    assert sequences[0] == sequences[1], "the edge order differs between the two processes"
+
+
 # ---------------------------------------------------------------------------
 # M4 - nothing is lost
 # ---------------------------------------------------------------------------
@@ -675,6 +758,8 @@ CHECKS = [
     test_the_ir_is_deterministic,
     test_the_ir_serialises_deterministically,
     test_the_resolver_is_repeatable,
+    test_the_build_is_identical_across_processes,
+    test_the_edge_order_is_stable_across_processes,
     test_the_project_keeps_its_configuration,
     test_the_interface_keeps_its_methods_and_invariants,
     test_the_flow_keeps_its_outputs_and_error_handling,

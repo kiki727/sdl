@@ -14,6 +14,7 @@ The registry can be filled in two ways:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -134,7 +135,14 @@ def _load_from_file(root: Path, file: str, name: str) -> Optional[Any]:
     path = (Path(root) / file).resolve()
     if not path.is_file():
         return None
-    module_name = f"sdl_runtime_{path.stem}_{abs(hash(str(path))) % 100000}"
+    # The module name has to be the same in every process: hash() of a
+    # string is randomised by PYTHONHASHSEED, so a name built from it would
+    # name the same file differently from one run to the next, and every
+    # message that carries the module name with it. A digest of the path is
+    # stable; the stem keeps the name readable when it shows up in a
+    # message.
+    digest = hashlib.sha1(str(path).encode("utf-8")).hexdigest()[:12]
+    module_name = f"sdl_runtime_{path.stem}_{digest}"
     cached = sys.modules.get(module_name)
     if cached is not None:
         return getattr(cached, name, None)

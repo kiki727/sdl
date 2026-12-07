@@ -49,7 +49,7 @@ Required result: **all thirteen groups pass**.
 * Core 1.1 conformance: 5/5
 * Proposal protocol self-check: 21/21
 * Package structure: 7/7
-* Pipeline integration: 24/24
+* Pipeline integration: 26/26
 * Ontology: 23/23
 * Code generation: 39/39
 * SDL runtime: 10/10

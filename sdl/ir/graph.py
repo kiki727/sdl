@@ -38,12 +38,18 @@ class SymbolGraph:
         return self.symbols.get(symbol_id)
 
     def get_edges_from(self, symbol_id: SymbolId) -> List[Edge]:
+        # The index is a set, and a set has no order: iterating it would
+        # hand every caller - the checkers, the resolver, the serialisation -
+        # a different edge order in every process, because the hash seed
+        # differs. The edges are returned sorted by their identifier, so the
+        # same graph always produces the same sequence, in this process and
+        # in the next one.
         edge_ids = self._edges_by_source.get(symbol_id, set())
-        return [self.edges[ eid ] for eid in edge_ids]
+        return [self.edges[eid] for eid in sorted(edge_ids)]
 
     def get_edges_to(self, symbol_id: SymbolId) -> List[Edge]:
         edge_ids = self._edges_by_target.get(symbol_id, set())
-        return [self.edges[ eid ] for eid in edge_ids]
+        return [self.edges[eid] for eid in sorted(edge_ids)]
 
     def find_symbol_by_kind(self, kind):
         return [s for s in self.symbols.values() if s.kind == kind]
