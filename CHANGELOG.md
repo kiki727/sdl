@@ -61,8 +61,47 @@ version in `VERSION` is the current core version of the working tree.
   rather than on a hard-coded edge kind. The behaviour is unchanged; the
   architectural layer now follows the vocabulary of section 10, and the point
   where the project ontology will narrow it (`SDL-E801`) is documented.
+* **The signature rule of section 5.2 is answered once, for both callers.**
+  The proposal policy judged a change from the written type expressions and the
+  compatibility checker judged an implementation from the resolved IR types, in
+  two copies of the same rule that agreed only because nobody had changed one
+  without the other. They now share `sdl/types/signature.py`, which takes input
+  compatibility, output compatibility and optionality and returns the findings,
+  so each caller binds it to its own representation and reports in its own
+  vocabulary. Their agreement is a test: the matrix in
+  `tests/test_compatibility.py` runs the same signature change through both
+  representations and requires the same verdict, checked against the expected
+  verdict as well.
+* **The build no longer depends on the hash seed of the process.** The edge
+  indices of the `SymbolGraph` are sets, so their iteration order followed the
+  `PYTHONHASHSEED` the interpreter picked at start-up — every checker walks
+  those edges, which made the *order* of the diagnostics of one build differ
+  from the next even when the diagnostics were identical. `get_edges_from` and
+  `get_edges_to` now return the edges sorted by identifier, and the runtime
+  registry names the module it imports from a sha1 digest of the path instead
+  of `hash()`, which is randomised per process. Two tests run the build in
+  fresh interpreters with different seeds and compare the edge sequences and
+  every written byte.
+* **The dependents of a type are found by its parsed name, not by a
+  substring.** The migration plan of section 4.3.1 used to be demanded of a
+  document because `Payment` appeared inside `PaymentResponse`, and only the
+  parameters and results of methods were looked at, so a type carried by a flow
+  input, a field of another type or an alias target was invisible.
+  `policy._dependents` now parses every type expression with
+  `sdl.types.expressions` and compares the parsed name exactly.
 
 ### Added
+
+* **`SDL-E608` — a source the project declares could not be loaded.** The
+  runtime registry swallowed every failed import: a file that is not there, a
+  module that raised on import, a symbol the module does not define. Each
+  returned `None`, and the step that needed the callable failed much later with
+  "Nothing is registered for X", which names the symptom and not the cause —
+  and `except Exception` around the import hid a missing dependency behind a
+  message about the bindings. Every failure is now recorded in
+  `Registry.diagnostics` with its reason, and the run command prints them and
+  refuses before the flow starts. A source in another language, like the
+  compatibility engine, is out of scope of the registry and is not reported.
 
 * The project is now licensed under the **Apache License 2.0**: the full text
   is in `LICENSE`, and `pyproject.toml` records `Apache-2.0` with the OSI
