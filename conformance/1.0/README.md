@@ -79,9 +79,9 @@ specification, but of the toolchain:
 * the rule of section 7.2 is only checked for the back ends the toolchain
   implements, because only those know which languages they can host.
 
-Two further diagnostics of the compatibility engine and the proposal engine
-are IR level or toolchain level, so they are proven by `tests/` rather than by
-a document case here:
+Three further diagnostics of the compatibility engine, the proposal engine and
+the runtime are IR level or toolchain level, so they are proven by `tests/`
+rather than by a document case here:
 
 * `SDL-E607` — a Python implementation that declares a source the validator
   cannot read, or a signature without the annotations the validator
@@ -91,3 +91,10 @@ a document case here:
 * `SDL-E705` — a merge of an approved proposal that could not be written. The
   merge is a transaction: a replacement that fails rolls the already replaced
   documents back. See `tests/test_integration.py`.
+* `SDL-E608` — a source the project declares that the runtime could not load:
+  the file does not exist, importing it raised, the module does not define the
+  symbol, or a module document has no Python module of its name. The runtime
+  fails closed the way `SDL-E607` does — the run command refuses before it
+  starts instead of failing partway with "nothing is registered". A source in
+  another language is out of scope of the registry and is not reported. See
+  `tests/test_runtime.py`.

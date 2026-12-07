@@ -112,6 +112,23 @@ def run(entry: Path, flow: str | None, inputs: list[str], as_json: bool = False)
             print(f"  {item.name}({arguments})")
         return 0
 
+    # A source the project declares could not be loaded. The flow would
+    # fail partway with "nothing is registered for X", which says nothing
+    # about the real cause, so the command refuses before it starts and
+    # prints what the runtime found.
+    if runtime.registry.diagnostics:
+        print("RUN FAILED", file=sys.stderr)
+        for diagnostic in sorted(
+            runtime.registry.diagnostics, key=lambda item: item.sort_key()
+        ):
+            print(
+                f"  {diagnostic.severity} {diagnostic.phase} {diagnostic.code} "
+                f"{diagnostic.file}:{diagnostic.line}:{diagnostic.column} "
+                f"{diagnostic.message}",
+                file=sys.stderr,
+            )
+        return 1
+
     try:
         outputs = asyncio.run(runtime.run_flow(flow, **values))
     except Exception as error:  # noqa: BLE001 - the command reports the failure

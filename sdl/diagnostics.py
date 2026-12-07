@@ -92,6 +92,7 @@ CODES_1_0: dict[str, str] = {
     "SDL-E605": "The backend target is not implemented by the toolchain",
     "SDL-E606": "The backend target cannot host the language of an implementation",
     "SDL-E607": "Implementation signature cannot be verified",
+    "SDL-E608": "A source the project declares could not be loaded",
     "SDL-E700": "Invalid proposal document",
     "SDL-E701": "Proposal patch target does not exist",
     "SDL-E702": "Proposal introduces a broken reference",

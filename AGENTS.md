@@ -52,7 +52,7 @@ Required result: **all thirteen groups pass**.
 * Pipeline integration: 26/26
 * Ontology: 23/23
 * Code generation: 39/39
-* SDL runtime: 10/10
+* SDL runtime: 13/13
 * Assignability: 20/20
 * Compatibility: 16/16
 * Proposal recipes: 101/101

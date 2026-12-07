@@ -20,6 +20,7 @@ from sdl.compiler import compile_project
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONDITIONAL = FIXTURES / "conditional" / "project.sdl.yaml"
+PAYMENT = REPO_ROOT / "examples" / "payment_system" / "project.sdl.yaml"
 
 
 class Check:
@@ -208,6 +209,139 @@ def test_the_runtime_lists_its_flows() -> None:
     assert [flow.name for flow in flows] == ["conditional_flow"], flows
 
 
+# ---------------------------------------------------------------------------
+# The registry reports what it cannot load
+# ---------------------------------------------------------------------------
+
+
+def test_the_registry_loads_a_healthy_project_without_a_complaint() -> None:
+    """A project whose sources all import produces no diagnostic.
+
+    The report exists for the broken case, so it has to stay empty for the
+    working one - a registry that cries wolf on a healthy project would be
+    ignored on a broken one.
+    """
+    from sdl.backends.runtime.registry import Registry
+
+    result = compile_project(PAYMENT)
+    assert result.ok, result.report.as_dict()
+    registry = Registry.from_project(result.graph, PAYMENT.parent)
+
+    assert registry.diagnostics == [], [
+        diagnostic.message for diagnostic in registry.diagnostics
+    ]
+    assert "PaymentProvider" in registry, registry.names()
+
+
+def test_the_registry_reports_a_source_it_cannot_load() -> None:
+    """Every reason a source cannot be loaded is a diagnostic.
+
+    The registry used to swallow all of them: a file that is not there, an
+    import that raised, a symbol the module does not define - each returned
+    None, and the step that needed it failed much later with "nothing is
+    registered for X", which names the symptom and not the cause. Each
+    reason is reported now, with SDL-E608. A source in another language,
+    which this registry does not import, is not a failure and is not
+    reported - the compatibility engine draws the same line.
+    """
+    import tempfile
+
+    from sdl.backends.runtime.registry import Registry
+    from sdl.ir.graph import SymbolGraph
+    from sdl.ir.symbols import ImplementationSymbol, SymbolId, SymbolKind
+
+    def implementation(
+        name: str, file: str | None, symbol: str = "Thing", language: str = "python"
+    ) -> ImplementationSymbol:
+        return ImplementationSymbol(
+            id=SymbolId(f"impl::{name}"),
+            kind=SymbolKind.IMPLEMENTATION,
+            name=name,
+            qualified_name=name,
+            version="1.0.0",
+            language=language,
+            source_file=file,
+            source_symbol=symbol,
+            metadata={"source": {"file": file, "symbol": symbol}} if file else {},
+        )
+
+    with tempfile.TemporaryDirectory(prefix="sdl-registry-") as folder:
+        root = Path(folder)
+        (root / "broken.py").write_text(
+            "import sdl_no_such_dependency_for_the_test\n\n\nclass Thing:\n    pass\n",
+            encoding="utf-8",
+        )
+        (root / "holder.py").write_text(
+            "class Other:\n    pass\n", encoding="utf-8"
+        )
+
+        graph = SymbolGraph()
+        graph.add_symbol(implementation("absent_impl", "absent.py"))
+        graph.add_symbol(implementation("broken_impl", "broken.py"))
+        graph.add_symbol(implementation("wrong_symbol_impl", "holder.py"))
+        graph.add_symbol(implementation("go_impl", "main.go", language="go"))
+        graph.add_symbol(implementation("sourceless_impl", None))
+
+        registry = Registry.from_project(graph, root)
+
+    messages = [diagnostic.message for diagnostic in registry.diagnostics]
+    assert [item.code for item in registry.diagnostics] == ["SDL-E608"] * 3, messages
+    assert any("the file does not exist" in item for item in messages), messages
+    assert any("ModuleNotFoundError" in item for item in messages), messages
+    assert any("does not define 'Thing'" in item for item in messages), messages
+
+
+def test_the_run_command_refuses_a_source_it_cannot_load() -> None:
+    """The run command fails before the flow starts, with the real cause.
+
+    An import that raises passes the validator: the engine parses the
+    signatures of the implementations, it does not execute them. The runtime
+    is the first to see the failure, and it used to swallow it, so the flow
+    failed partway with "nothing is registered". The command now refuses
+    with SDL-E608 and the exception that caused it.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="sdl-run-") as folder:
+        target = Path(folder) / "payment_system"
+        shutil.copytree(PAYMENT.parent, target)
+        source = target / "src" / "payments" / "stripe_api.py"
+        source.write_text(
+            "import sdl_no_such_dependency_for_the_test\n\n"
+            + source.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "sdl",
+                "run",
+                str(target / "project.sdl.yaml"),
+                "--flow",
+                "process_customer_payment",
+                "--input",
+                "order_id=1",
+                "--input",
+                "amount=1.00",
+                "--input",
+                "token=tok",
+            ],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+
+    output = completed.stdout + completed.stderr
+    assert completed.returncode == 1, output
+    assert "RUN FAILED" in output, output
+    assert "SDL-E608" in output, output
+    assert "ModuleNotFoundError" in output, output
+
+
 CHECKS = [
     test_the_flow_runs,
     test_the_flow_needs_its_inputs,
@@ -219,6 +353,9 @@ CHECKS = [
     test_the_runtime_reports_an_unknown_target,
     test_the_data_flow_is_explicit,
     test_the_runtime_lists_its_flows,
+    test_the_registry_loads_a_healthy_project_without_a_complaint,
+    test_the_registry_reports_a_source_it_cannot_load,
+    test_the_run_command_refuses_a_source_it_cannot_load,
 ]
 
 
