@@ -52,7 +52,7 @@ python tests/run_all.py
 | Core 0.2 conformance | 30/30 |
 | Core 1.0 conformance | 31/31 |
 | Core 1.1 conformance | 5/5 |
-| Proposal protocol self-check | 21/21 |
+| Proposal protocol self-check | 22/22 |
 | Package structure | 7/7 |
 | Pipeline integration | 26/26 |
 | Ontology | 23/23 |

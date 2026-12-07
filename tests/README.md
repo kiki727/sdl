@@ -11,7 +11,7 @@ This runs, in order:
 1. the Core 0.2 conformance suite — 30 cases
 2. the Core 1.0 conformance suite — 31 cases
 3. the Core 1.1 conformance suite — 5 cases (the ontology)
-4. the proposal protocol self-check — 21 checks
+4. the proposal protocol self-check — 22 checks
 5. the package structure check — 7 checks
 6. the pipeline integration test — 26 checks
 7. the ontology layer test — 23 checks

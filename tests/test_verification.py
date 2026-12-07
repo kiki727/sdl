@@ -948,6 +948,107 @@ def test_v21_a_merged_proposal_leaves_an_audit_record() -> None:
         assert record["decided_at"], record
 
 
+# ---------------------------------------------------------------------------
+# V22 - a dependent is a document that names the type
+# ---------------------------------------------------------------------------
+
+
+def test_v22_a_dependent_is_a_document_that_names_the_type() -> None:
+    """The migration plan follows the parsed name, not a substring.
+
+    Section 4.3.1 asks a proposal to cover every document that depends on
+    the changed type. The dependency used to be found by substring, so
+    ``Payment`` claimed ``PaymentResponse`` as its dependent and demanded a
+    migration plan for a document that never mentioned it — and only the
+    parameters and results of methods were looked at, so a flow or a field
+    that carried the type was invisible. The rule now parses the type
+    expressions: ``PaymentResponse`` is not a dependent of ``Payment``,
+    while ``List<Payment>``, a flow input and an alias target are.
+    """
+    from sdl.documents import DocumentSet, SourceDocument
+    from sdl.proposal.policy import _dependents
+
+    def document(relative: str, kind: str, root: dict) -> SourceDocument:
+        return SourceDocument(
+            path=Path(relative),
+            relative=relative,
+            kind=kind,
+            data={kind: root},
+            text="",
+        )
+
+    documents = DocumentSet(
+        root=Path("."),
+        entry=Path("project.sdl.yaml"),
+        documents={
+            "types.sdl.yaml": document(
+                "types.sdl.yaml",
+                "types",
+                {
+                    "Payment": {
+                        "id": "Payment",
+                        "version": "1.0.0",
+                        "fields": {"amount": "Decimal"},
+                    }
+                },
+            ),
+            "receipts.sdl.yaml": document(
+                "receipts.sdl.yaml",
+                "types",
+                {
+                    "Receipt": {
+                        "id": "Receipt",
+                        "fields": {"payments": "List<Payment>"},
+                    }
+                },
+            ),
+            "interfaces.sdl.yaml": document(
+                "interfaces.sdl.yaml",
+                "interface",
+                {
+                    "id": "Wallet",
+                    "methods": [
+                        {
+                            "id": "lookup",
+                            "inputs": {"reference": "PaymentResponse"},
+                            "outputs": {"type": "String"},
+                        }
+                    ],
+                },
+            ),
+            "flow.sdl.yaml": document(
+                "flow.sdl.yaml",
+                "flow",
+                {
+                    "id": "record_payment",
+                    "inputs": {"payment": "Payment"},
+                    "outputs": {"ok": "Boolean"},
+                },
+            ),
+            "names.sdl.yaml": document(
+                "names.sdl.yaml",
+                "types",
+                {"Alias": {"id": "Alias", "type": "PaymentResponse"}},
+            ),
+        },
+    )
+
+    # The interface mentions only PaymentResponse, so it is not a dependent
+    # of Payment — the substring rule said it was. The flow input, the field
+    # and the compound List<Payment> are dependents, and the declaring
+    # document is not its own dependent.
+    assert _dependents(documents, "Payment") == {
+        "flow.sdl.yaml",
+        "receipts.sdl.yaml",
+    }
+    # The alias target of names.sdl.yaml mentions PaymentResponse, which no
+    # method of the project carries.
+    assert _dependents(documents, "PaymentResponse") == {
+        "interfaces.sdl.yaml",
+        "names.sdl.yaml",
+    }
+
+
 CHECKS = [
     test_v01_rejected_proposal_changes_nothing,
     test_v02_the_same_proposal_gives_the_same_result,
@@ -970,6 +1071,7 @@ CHECKS = [
     test_v19_a_document_that_violates_the_yaml_subset_is_a_diagnostic,
     test_v20_approve_without_an_identity_is_refused,
     test_v21_a_merged_proposal_leaves_an_audit_record,
+    test_v22_a_dependent_is_a_document_that_names_the_type,
 ]
 
 

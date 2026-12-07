@@ -15,10 +15,11 @@ current specification, before a proposal is accepted. A violation is
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterable
 
 from sdl.documents import DocumentSet, SourceDocument
 from sdl.proposal.models import Proposal
+from sdl.types import expressions as sdl_types
 from sdl.types.assignability import assignable_expressions, is_optional_expression
 from sdl.types.signature import signature_findings
 
@@ -251,30 +252,113 @@ def _type_shape(declaration: dict[str, Any]) -> tuple:
     return (shape, declaration.get("type"), tuple(declaration.get("enum") or ()))
 
 
+def _mentions(expression: Any, type_name: str) -> bool:
+    """Whether a type expression names this type.
+
+    The name is compared as a parsed name and not as a substring:
+    ``Payment`` must not make ``PaymentResponse`` a dependent of
+    ``Payment``, while ``List<Payment>`` and ``project::Payment`` must.
+    An expression that cannot be parsed counts as a mention: a migration
+    plan that turns out to be unnecessary costs an entry, a missing one
+    costs a breaking change.
+    """
+    if not isinstance(expression, str):
+        return False
+    try:
+        parsed = sdl_types.parse(expression)
+    except sdl_types.TypeSyntaxError:
+        return True
+    return any(
+        isinstance(node, sdl_types.TypeName)
+        and sdl_types.split_name(node.name)[1] == type_name
+        for node in sdl_types.walk(parsed)
+    )
+
+
+def _declarations(document: SourceDocument) -> Iterable[dict]:
+    """Every type declaration a document carries, inline or as its root."""
+    root = _root(document)
+    if not isinstance(root, dict):
+        return
+    for declaration in root.get("types") or []:
+        if isinstance(declaration, dict):
+            yield declaration
+    if document.kind == "types":
+        for declaration in root.values():
+            if isinstance(declaration, dict):
+                yield declaration
+
+
+def _declares(document: SourceDocument, type_name: str) -> bool:
+    """Whether the document declares the type itself."""
+    root = _root(document)
+    if not isinstance(root, dict):
+        return False
+    if document.kind == "types":
+        for name, declaration in root.items():
+            if name == type_name:
+                return True
+            if isinstance(declaration, dict) and declaration.get("id") == type_name:
+                return True
+    return any(
+        isinstance(declaration, dict) and declaration.get("id") == type_name
+        for declaration in root.get("types") or []
+    )
+
+
+def _type_expressions(document: SourceDocument) -> Iterable[Any]:
+    """Every type expression a document carries.
+
+    A document can mention a type where a type can be written: a parameter
+    or a result of a method, an input or an output of a flow, a field of
+    another type, the target of an alias.
+    """
+    root = _root(document)
+    if not isinstance(root, dict):
+        return
+    for method in root.get("methods") or []:
+        if not isinstance(method, dict):
+            continue
+        inputs = method.get("inputs")
+        if not isinstance(inputs, dict):
+            inputs = method.get("input")
+        if isinstance(inputs, dict):
+            yield from inputs.values()
+        output = method.get("outputs")
+        if isinstance(output, dict):
+            yield output.get("type")
+        else:
+            yield output
+    for block_name in ("inputs", "outputs"):
+        block = root.get(block_name)
+        if isinstance(block, dict):
+            yield from block.values()
+    for declaration in _declarations(document):
+        fields = declaration.get("fields")
+        if isinstance(fields, dict):
+            yield from fields.values()
+        target = declaration.get("type")
+        if isinstance(target, str):
+            yield target
+
+
 def _dependents(documents: DocumentSet, type_name: str) -> set[str]:
-    """The documents that depend on a type."""
+    """The documents that depend on a type.
+
+    A document depends on the type when a type expression it carries names
+    it — a parameter or a result of a method, an input or an output of a
+    flow, a field of another type, the target of an alias. The document
+    that declares the type is not its own dependent: a proposal changes it
+    as the carrier of the type, not because it uses it.
+    """
     dependents: set[str] = set()
     for document in documents.documents.values():
-        root = _root(document)
-        if not isinstance(root, dict):
+        if _declares(document, type_name):
             continue
-        used = False
-        for method in root.get("methods") or []:
-            if not isinstance(method, dict):
-                continue
-            inputs = method.get("inputs") if isinstance(method.get("inputs"), dict) else method.get("input")
-            values = list(inputs.values()) if isinstance(inputs, dict) else []
-            output = method.get("outputs")
-            if isinstance(output, dict):
-                output = output.get("type")
-            if isinstance(output, str):
-                values.append(output)
-            if any(type_name in str(value) for value in values):
-                used = True
-        for declaration in root.get("types") or []:
-            if isinstance(declaration, dict) and declaration.get("id") == type_name:
-                used = False
-        if used:
+        if any(
+            _mentions(expression, type_name)
+            for expression in _type_expressions(document)
+        ):
             dependents.add(document.relative)
     return dependents
 
