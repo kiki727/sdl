@@ -10,6 +10,20 @@ version in `VERSION` is the current core version of the working tree.
 
 ## [Unreleased]
 
+### Added
+
+* A merged proposal now needs an **identified administrator**. `approve: true`
+  inside the document is written by the proposer, so it cannot name who
+  approved it: the identity comes from `--approver NAME` or the `SDL_APPROVER`
+  environment variable, and a proposal that carries `approve: true` without one
+  is refused at the approval step (`SDL-E706`, exit 1) instead of being merged
+  on its own say-so. The identity is also in the `--json` payload as
+  `approved_by`. Every merge writes an **audit record** to
+  `.sdl/proposals/<id>-<version>.json` — the proposal, the administrator, the
+  time, the documents it changed and the resulting project version — in the
+  same transaction as the documents, so a record that cannot be written rolls
+  the merge back. Specification section 8.5 is amended (changelog N5).
+
 ### Changed
 
 * The breaking-change policy of section 4.3 is now as precise as the contract

@@ -382,7 +382,8 @@ def test_an_approved_proposal_is_merged_and_stays_valid() -> None:
 
     with project_copy() as entry:
         result = ProposalEngine(entry).process_proposal(
-            _proposal([("flow.sdl.yaml:version", "1.1.0")], approve=True)
+            _proposal([("flow.sdl.yaml:version", "1.1.0")], approve=True),
+            approved_by="test-suite",
         )
 
         assert result.accepted, f"the proposal was rejected: {result.message}"
@@ -425,7 +426,8 @@ def test_a_failed_merge_rolls_back_every_document() -> None:
                         ("types.sdl.yaml:PaymentResponse.version", "1.1.0"),
                     ],
                     approve=True,
-                )
+                ),
+                approved_by="test-suite",
             )
 
         assert not result.accepted, f"the proposal was accepted: {result.message}"
@@ -462,7 +464,8 @@ def test_the_comments_of_a_merged_document_are_kept() -> None:
         flow.write_text(text, encoding="utf-8")
 
         result = ProposalEngine(entry).process_proposal(
-            _proposal([("flow.sdl.yaml:version", "1.1.0")], approve=True)
+            _proposal([("flow.sdl.yaml:version", "1.1.0")], approve=True),
+            approved_by="test-suite",
         )
 
         assert result.accepted, f"the proposal was rejected: {result.message}"

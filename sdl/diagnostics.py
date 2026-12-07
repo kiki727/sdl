@@ -98,6 +98,7 @@ CODES_1_0: dict[str, str] = {
     "SDL-E703": "Stale proposal base version",
     "SDL-E704": "Conflicting proposal patches",
     "SDL-E705": "The merge of a proposal could not be written",
+    "SDL-E706": "Proposal approved without an administrator identity",
     "SDL-W200": "Flow has multiple entry points",
     "SDL-W201": "Implementation declares methods not present in the interface",
 }

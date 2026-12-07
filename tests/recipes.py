@@ -133,7 +133,10 @@ def run(recipe: Recipe) -> Outcome:
             recipe.setup(root)
 
         engine = ProposalEngine(root / "project.sdl.yaml")
-        result = engine.process_proposal(recipe.proposal())
+        # The suite is the administrator here, exactly as an operator at the
+        # command line would be: approval needs an identity from outside the
+        # proposal document (SDL-E706 without one).
+        result = engine.process_proposal(recipe.proposal(), approved_by="test-suite")
 
         version = None
         project = root / "project.sdl.yaml"

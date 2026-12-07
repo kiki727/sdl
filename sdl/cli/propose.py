@@ -1,12 +1,13 @@
 """The ``propose`` command: run a proposal through the governance engine.
 
-    python -m sdl propose examples/hero_site/proposal.sdl.yaml
+    python -m sdl propose examples/hero_site/proposal.sdl.yaml --approver admin
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -98,6 +99,7 @@ def _payload(
     message: str,
     changed: list[str],
     diagnostics: list[Diagnostic],
+    approved_by: str | None = None,
 ) -> dict:
     """The machine readable outcome of a proposal."""
     return {
@@ -106,14 +108,20 @@ def _payload(
         "merged": merged,
         "phase": phase,
         "message": message,
+        "approved_by": approved_by,
         "changed": list(changed),
         "diagnostics": [diagnostic.as_dict() for diagnostic in diagnostics],
     }
 
 
-def propose(path: Path, as_json: bool = False) -> int:
+def propose(path: Path, as_json: bool = False, approver: str | None = None) -> int:
     """Run a proposal through the governance engine."""
     path = Path(path)
+    if approver is None:
+        # The identity of the administrator comes from the command line or
+        # the environment, never from the proposal document: the document is
+        # written by the proposer, so it cannot name its own approver.
+        approver = os.environ.get("SDL_APPROVER") or None
     if not path.exists():
         print(f"{path}: no such file", file=sys.stderr)
         return 2
@@ -201,7 +209,7 @@ def propose(path: Path, as_json: bool = False) -> int:
             print(message, file=sys.stderr)
         return 2
 
-    result = ProposalEngine(entry).process_proposal(proposal)
+    result = ProposalEngine(entry).process_proposal(proposal, approved_by=approver)
 
     if as_json:
         print(
@@ -212,6 +220,7 @@ def propose(path: Path, as_json: bool = False) -> int:
                     merged=result.merged,
                     phase=result.phase,
                     message=result.message,
+                    approved_by=result.approved_by,
                     changed=result.changed,
                     diagnostics=result.diagnostics,
                 ),
@@ -224,9 +233,16 @@ def propose(path: Path, as_json: bool = False) -> int:
         print(f"phase: {result.phase}")
         print(result.message)
         print_diagnostics(result.diagnostics)
+        if result.phase == "approval":
+            print(
+                "pass --approver NAME, or set SDL_APPROVER, to identify "
+                "the administrator."
+            )
     else:
         print("PROPOSAL ACCEPTED")
         print(result.message)
+        if result.approved_by:
+            print(f"approved by: {result.approved_by}")
         if result.changed:
             print("changed documents:")
             for relative in result.changed:
@@ -239,8 +255,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a proposal through the governance engine.")
     parser.add_argument("proposal", help="the proposal document")
     parser.add_argument("--json", action="store_true", help="emit a machine readable summary")
+    parser.add_argument(
+        "--approver",
+        metavar="NAME",
+        help="the administrator approving the merge (or set SDL_APPROVER)",
+    )
     args = parser.parse_args(argv)
-    return propose(Path(args.proposal), args.json)
+    return propose(Path(args.proposal), args.json, args.approver)
 
 
 if __name__ == "__main__":

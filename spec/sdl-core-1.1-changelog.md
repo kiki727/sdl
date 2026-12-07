@@ -17,6 +17,7 @@ a governance boundary. A document that declares `sdl: "1.0"` remains valid.
 | N2 | §0, §2.1, §6.1.1, §6.2.1, §8.2 | `sdl: "1.0"` → `sdl: "1.1"` in all envelope examples of the specification. | Rule 1.1 of `spec/VERSIONING.md`: the envelope version equals the Core version. |
 | N3 | Title block | "SDL Core 1.0" → "SDL Core 1.1"; a lineage note records that Core 1.1 extends Core 1.0 and that `"1.0"` documents remain valid. | Lineage must be visible in the specification itself, not only in the version history. |
 | N4 | §8.4, phase 4 (Semantic Simulation) | "any rule from 0.2 or 1.0" → "any rule from 0.2, 1.0 or 1.1 — including the ontology of section 10". | The semantic simulation now enforces the ontology (§10); the frozen Core 1.0 text predates it. |
+| N5 | §8.5 | The administrator's identity comes from outside the proposal document — a proposal with `approve: true` and no identified administrator is refused (`SDL-E706`) — and every merge writes an audit record of the decision beside the project. | `approve: true` inside the document is written by the proposer, so it cannot vouch for itself. A governance system must be able to say who approved what, and that record must outlive the proposal file. |
 
 ## 2. The closed relation vocabulary (§10.1)
 

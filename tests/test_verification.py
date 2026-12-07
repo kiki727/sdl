@@ -298,8 +298,9 @@ def _proposal(patches: list[Patch], approve: bool = False) -> Proposal:
     )
 
 
-def _run(entry: Path, proposal: Proposal):
-    return ProposalEngine(entry).process_proposal(proposal)
+def _run(entry: Path, proposal: Proposal, approved_by: str | None = "test-suite"):
+    """Run a proposal; the test suite is the administrator when there is one."""
+    return ProposalEngine(entry).process_proposal(proposal, approved_by=approved_by)
 
 
 # ---------------------------------------------------------------------------
@@ -582,6 +583,7 @@ def test_v11_a_valid_proposal_is_not_merged_without_approval() -> None:
         assert result.accepted, f"the proposal was rejected: {result.message}"
         assert not result.merged, "the proposal was merged without an approval"
         assert _snapshot(entry.parent) == before, "the documents were modified"
+        assert not (entry.parent / ".sdl").exists(), "an audit record was written"
 
 
 def test_v12_an_approved_proposal_is_merged() -> None:
@@ -850,6 +852,102 @@ def test_v19_a_document_that_violates_the_yaml_subset_is_a_diagnostic() -> None:
         assert _snapshot(entry.parent) == before, "the documents were modified"
 
 
+# ---------------------------------------------------------------------------
+# V20 - approve: true without an identity is refused
+# ---------------------------------------------------------------------------
+
+
+def test_v20_approve_without_an_identity_is_refused() -> None:
+    """approve: true inside the proposal cannot vouch for itself.
+
+    The proposal document is written by the proposer, so its approval flag
+    cannot name who approved: the identity of the administrator comes from
+    outside the document. Without it the merge is refused with SDL-E706 at
+    the approval step — a diagnostic rather than a quiet non-merge, because
+    an operator who asked for a merge must not mistake silence for one — and
+    nothing is written, byte for byte.
+    """
+    from sdl.proposal.models import Patch, PatchAction
+
+    with project() as entry:
+        before = _snapshot(entry.parent)
+
+        result = _run(
+            entry,
+            _proposal(
+                [
+                    Patch(
+                        target="flow.sdl.yaml:version",
+                        action=PatchAction.REPLACE,
+                        value="1.1.0",
+                    )
+                ],
+                approve=True,
+            ),
+            approved_by=None,
+        )
+
+        assert not result.accepted, f"the proposal was accepted: {result.message}"
+        assert not result.merged, "the proposal was merged without an identity"
+        assert result.phase == "approval", result.phase
+        assert "SDL-E706" in result.codes(), result.codes()
+        assert _snapshot(entry.parent) == before, "the documents were modified"
+        assert not (entry.parent / ".sdl").exists(), "an audit record was written"
+
+
+# ---------------------------------------------------------------------------
+# V21 - a merged proposal leaves an audit record
+# ---------------------------------------------------------------------------
+
+
+def test_v21_a_merged_proposal_leaves_an_audit_record() -> None:
+    """A merge records who approved what, when, and what it changed.
+
+    The proposal file carries the proposer's words; the administrator's
+    decision cannot live there, because the document is written by the
+    proposer. The record is written beside the project at merge time,
+    inside the same transaction, so it travels with the documents into
+    version control and outlives the proposal file itself.
+    """
+    import json
+
+    from sdl.proposal.models import Patch, PatchAction
+
+    with project() as entry:
+        result = _run(
+            entry,
+            _proposal(
+                [
+                    Patch(
+                        target="flow.sdl.yaml:version",
+                        action=PatchAction.REPLACE,
+                        value="1.1.0",
+                    )
+                ],
+                approve=True,
+            ),
+        )
+
+        assert result.accepted, f"the proposal was rejected: {result.message}"
+        assert result.merged, "the proposal was not merged"
+        assert result.approved_by == "test-suite", result.approved_by
+
+        records = list((entry.parent / ".sdl" / "proposals").glob("*.json"))
+        assert len(records) == 1, [record.name for record in records]
+        assert records[0].name == "p_test-1.0.0.json", records[0].name
+
+        record = json.loads(records[0].read_text(encoding="utf-8"))
+        assert record["approved_by"] == "test-suite", record
+        assert record["proposal"]["id"] == "p_test", record
+        assert record["proposal"]["approve"] is True, record
+        assert record["proposal"]["rationale"] == "a test proposal", record
+        assert record["project_version"] == "1.1.0", record
+        assert "flow.sdl.yaml" in record["changed"], record["changed"]
+        assert "project.sdl.yaml" in record["changed"], record["changed"]
+        assert record["proposal"]["patches"][0]["action"] == "replace", record
+        assert record["decided_at"], record
+
+
 CHECKS = [
     test_v01_rejected_proposal_changes_nothing,
     test_v02_the_same_proposal_gives_the_same_result,
@@ -870,6 +968,8 @@ CHECKS = [
     test_v17_a_target_that_does_not_exist_is_a_referential_failure,
     test_v18_a_call_without_a_binding_is_rejected,
     test_v19_a_document_that_violates_the_yaml_subset_is_a_diagnostic,
+    test_v20_approve_without_an_identity_is_refused,
+    test_v21_a_merged_proposal_leaves_an_audit_record,
 ]
 
 

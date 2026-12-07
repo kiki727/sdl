@@ -476,7 +476,7 @@ Every proposal MUST pass through four validation phases before application:
 
 A proposal is considered valid only if all validation phases pass without errors.
 
-Final acceptance is performed by an administrator (human or supervisor agent) who confirms `approve: true`. After that, the patches are applied to the primary source, and the project version is incremented according to semver rules (e.g., MAJOR if the proposal introduced an explicitly permitted breaking change).
+Final acceptance is performed by an administrator (human or supervisor agent) who confirms `approve: true`. The identity of the administrator comes from outside the proposal document — the document is written by the proposer, so its flag cannot name who approved it — and a proposal that carries `approve: true` without an identified administrator is refused (`SDL-E706`). After that, the patches are applied to the primary source, and the project version is incremented according to semver rules (e.g., MAJOR if the proposal introduced an explicitly permitted breaking change). Every merge also records the decision — the proposal, the administrator, the time and the documents it changed — beside the project, so the governance record outlives the proposal file.
 
 ## 9. Canonical IR (Intermediate Representation)
 

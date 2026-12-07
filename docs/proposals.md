@@ -167,6 +167,7 @@ The phase tells you where it failed, and the code tells you why.
 | `referential` | a name the proposal uses does not exist | create it, or spell it as it is |
 | `policy` | the project forbids this change | version the component, or do not change it |
 | `semantic` | the virtual specification breaks a rule | the diagnostic names the rule |
+| `approval` | `approve: true` without an identified administrator | pass `--approver`, or set `SDL_APPROVER` |
 
 A tool or an agent does not have to parse the text. `--json` prints one
 machine readable object instead:
@@ -182,19 +183,24 @@ python -m sdl propose proposals/my_change.sdl.yaml --json
   "merged": false,
   "phase": null,
   "message": "The proposal is valid but has not been approved. Nothing was merged.",
+  "approved_by": null,
   "changed": ["flow.sdl.yaml"],
   "diagnostics": []
 }
 ```
+
+`approved_by` is the administrator who authorized the merge: `null` until an
+identity is supplied with `--approver` or `SDL_APPROVER`, and the name itself
+once the merge is done.
 
 The process still exits non-zero when the proposal is rejected, so a script
 can rely on the exit code and read the object for the detail.
 
 ### Step 4 — approve it
 
-When it is accepted, add `approve: true` to the proposal and run it again.
-Then the change is written into the documents and the project version is
-incremented.
+When it is accepted, add `approve: true` to the proposal and run it again
+with the identity of the administrator. Then the change is written into the
+documents and the project version is incremented.
 
 ```yaml
 proposal:
@@ -202,8 +208,24 @@ proposal:
   approve: true
 ```
 
+```powershell
+python -m sdl propose proposal.sdl.yaml --approver "iva"
+```
+
+The identity comes from `--approver` or from the `SDL_APPROVER` environment
+variable, never from the proposal document: the document is written by the
+proposer, so `approve: true` inside it cannot name who approved. A proposal
+that carries `approve: true` without an identity is refused with
+`SDL-E706`, and nothing is written.
+
 An approval is a decision of an administrator, not of the agent. An agent
 writes proposals; it does not approve them.
+
+Every merge writes an **audit record** to `.sdl/proposals/<id>-<version>.json`
+beside the project: the proposal, the administrator who approved it, the time
+and the documents it changed. It is written in the same transaction as the
+documents, so a merge that cannot record itself rolls back, and it travels
+with the documents into version control.
 
 ### Step 5 — rebuild and run
 
@@ -233,6 +255,7 @@ python -m sdl run examples/hello/project.sdl.yaml --flow greet_someone --input n
 | `SDL-E703` | the proposal is based on another version of the project |
 | `SDL-E704` | two patches name the same element of the specification |
 | `SDL-E705` | the merge of an approved proposal could not be written |
+| `SDL-E706` | `approve: true` without an identified administrator |
 
 The full registry is in `sdl/diagnostics.py`.
 
@@ -354,7 +377,9 @@ error ir SDL-E603 The step 'greet' calls the interface 'Greeter', but the
    semantics, the lowering, the resolution and the Semantic Firewall. The code
    of the implementations is copied as well, so the copy is checked against
    the contracts of section 5. A copy that breaks a rule is rejected.
-5. **approval** — without `approve: true` nothing is written.
+5. **approval** — without `approve: true` nothing is written. With it, the
+   administrator must be identified from outside the proposal (`--approver`
+   or `SDL_APPROVER`); an unconfirmed approval is refused with `SDL-E706`.
 6. **merge** — the changed documents are written back and the project version
    is incremented: MAJOR when a contract breaks, MINOR when a component is
    added or removed or a component version changes, PATCH otherwise. A
@@ -362,7 +387,8 @@ error ir SDL-E603 The step 'greet' calls the interface 'Greeter', but the
    interface, or when an interface or a type disappears. A rewritten document
    is re-serialised from its data, so its indentation and its quoting are
    normalised, but its **comments** and its **blank lines** are kept, around
-   the nodes they belong to.
+   the nodes they belong to. The audit record of the approval is written
+   beside the project in the same transaction.
 
 A breaking change also needs the **interface** itself to be incremented by a
 major step (section 5.4). A patch version is not enough:

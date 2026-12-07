@@ -40,7 +40,11 @@ the SDL documents of the project.
   `project.bindings[PaymentProvider]` or `types.sdl.yaml:HeroContent.fields`.
 - **Requirement**: `target_version` must match the version of the project.
 - **Approval**: the final acceptance is performed by an administrator who
-  confirms `approve: true`. Without it, a valid proposal changes nothing.
+  confirms `approve: true` **and** is identified from outside the proposal —
+  `--approver NAME` or the `SDL_APPROVER` environment variable. The document
+  is written by the proposer, so its own `approve: true` cannot name who
+  approved: without an external identity the merge is refused with
+  `SDL-E706`. Without `approve: true` a valid proposal changes nothing.
 
 ### C. FORBIDDEN Actions
 
@@ -58,6 +62,14 @@ the system:
   its relation vocabulary by editing the file itself, as its administrator. An
   invented relation kind is `SDL-E800` and a widening shape is `SDL-E802`;
   neither has a protocol path.
+
+The toolchain cannot stop a process that simply writes the YAML files: these
+rules are enforced by the engine, not by the filesystem. What the engine does
+guarantee is that a change made that way never passed through `propose` — it
+bypassed the Semantic Firewall, the semantic simulation and the approval, and
+it carries no audit record in `.sdl/proposals/`, so a reviewer can tell the
+two apart. The approval identity (`--approver` / `SDL_APPROVER`) is what makes
+the record say who accepted the change.
 
 ## 3. The Validation Loop
 
@@ -92,6 +104,7 @@ python -m sdl propose my_change.sdl.yaml --json
   "merged": false,
   "phase": "semantic",
   "message": "The virtual specification violates the specification.",
+  "approved_by": null,
   "changed": [],
   "diagnostics": [
     {"phase": "ir", "severity": "error", "code": "SDL-E511", "message": "...",
@@ -108,7 +121,9 @@ on the exit code and read the object for the detail.
 No matter how convincing the AI's rationale is, the **Semantic Firewall** is
 the final authority. A proposal is accepted only if it is semantically valid
 according to the project's defined rules, and it changes nothing until an
-administrator approves it.
+administrator approves it with `approve: true` **and** an identity supplied
+from outside the proposal document (`--approver` / `SDL_APPROVER`), which is
+recorded in the audit record of the merge.
 
 ## 5. Known limitations an agent must not rely on
 

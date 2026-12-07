@@ -52,7 +52,7 @@ python tests/run_all.py
 | Core 0.2 conformance | 30/30 |
 | Core 1.0 conformance | 31/31 |
 | Core 1.1 conformance | 5/5 |
-| Proposal protocol self-check | 19/19 |
+| Proposal protocol self-check | 21/21 |
 | Package structure | 7/7 |
 | Pipeline integration | 24/24 |
 | Ontology | 23/23 |
@@ -160,6 +160,13 @@ PROPOSAL
   schema, semantics, lowering, resolution and the Semantic Firewall. A
   virtual specification that breaks a rule is rejected
 * a proposal that has not been approved changes nothing
+* an approval needs an identity from outside the proposal document
+  (`--approver` / `SDL_APPROVER`): `approve: true` is written by the proposer,
+  so it cannot name its own approver. Without an identity the merge is refused
+  (`SDL-E706`) and nothing is written
+* every merge writes an **audit record** — the proposal, the administrator,
+  the time, the documents it changed — to `.sdl/proposals/`, in the same
+  transaction as the documents
 * the merge is a **transaction**: the new text of every document is written to
   a temporary file first, every target is replaced, and a replacement that
   fails rolls the already replaced documents back (`SDL-E705`)
@@ -218,6 +225,9 @@ python -m sdl run examples/payment_system/project.sdl.yaml `
 
 # run a proposal through the governance engine
 python -m sdl propose examples/hero_site/proposal.sdl.yaml
+
+# ... and let an administrator approve the merge
+python -m sdl propose examples/hero_site/proposal.sdl.yaml --approver "iva"
 
 # ... and read the verdict as JSON, for a tool or an agent
 python -m sdl propose examples/hero_site/proposal.sdl.yaml --json

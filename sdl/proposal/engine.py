@@ -26,9 +26,12 @@ according to semver.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import tempfile
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +70,8 @@ class ProposalResult:
     violations: list[PolicyViolation] = field(default_factory=list)
     diagnostics: list[Diagnostic] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)
+    #: The administrator who approved the merge (specification section 8.5).
+    approved_by: str | None = None
 
     def codes(self) -> set[str]:
         return {diagnostic.code for diagnostic in self.diagnostics}
@@ -82,8 +87,16 @@ class ProposalEngine:
 
     # -- entry points --------------------------------------------------------
 
-    def process_proposal(self, proposal: Proposal) -> ProposalResult:
-        """Run a proposal through the phases."""
+    def process_proposal(
+        self, proposal: Proposal, approved_by: str | None = None
+    ) -> ProposalResult:
+        """Run a proposal through the phases.
+
+        ``approved_by`` is the identity of the administrator who accepts the
+        proposal (specification section 8.5). It comes from outside the
+        proposal document: the document is written by the proposer, so its
+        own ``approve: true`` flag cannot name who approved it.
+        """
         try:
             documents = load_document_set(self.entry)
         except DocumentLoadError as error:
@@ -197,8 +210,37 @@ class ProposalEngine:
             )
             return result
 
+        # The document carries approve: true, but acceptance needs an
+        # identifiable administrator. The proposal is written by the
+        # proposer, so the flag inside it cannot vouch for itself: the
+        # identity comes from the caller of the engine, from outside the
+        # document. Without it nothing is written, and the refusal is a
+        # diagnostic rather than a quiet non-merge, because an operator
+        # who asked for a merge must not mistake silence for one.
+        if not approved_by:
+            result.accepted = False
+            result.merged = False
+            result.phase = "approval"
+            result.message = (
+                "The proposal carries approve: true, but no administrator "
+                "identity was supplied. Nothing was merged."
+            )
+            result.diagnostics = [
+                Diagnostic(
+                    phase="proposal",
+                    severity="error",
+                    code="SDL-E706",
+                    message=(
+                        "approve: true must be confirmed by an administrator "
+                        "identified outside the proposal document."
+                    ),
+                    file=proposal.id,
+                )
+            ]
+            return result
+
         try:
-            self._merge(shadow, documents)
+            self._merge(shadow, documents, proposal=proposal, approved_by=approved_by)
         except MergeError as error:
             result.accepted = False
             result.merged = False
@@ -217,6 +259,7 @@ class ProposalEngine:
 
         result.accepted = True
         result.merged = True
+        result.approved_by = approved_by
         result.message = "Proposal accepted and merged successfully."
         return result
 
@@ -255,7 +298,13 @@ class ProposalEngine:
 
     # -- merge ---------------------------------------------------------------
 
-    def _merge(self, shadow: DocumentSet, original: DocumentSet) -> None:
+    def _merge(
+        self,
+        shadow: DocumentSet,
+        original: DocumentSet,
+        proposal: Proposal | None = None,
+        approved_by: str | None = None,
+    ) -> None:
         """Write the changed documents back and increment the version.
 
         The merge is a transaction. The new text of every document is written
@@ -263,6 +312,11 @@ class ProposalEngine:
         of the replacements fails the documents that were already replaced are
         restored from the bytes read before the merge began. A proposal never
         leaves a half merged document set behind.
+
+        The audit record of a merged proposal joins the same transaction: the
+        proposal, the administrator who approved it and the documents it
+        changed are written beside the project, and a record that cannot be
+        written rolls the merge back like a document that cannot be written.
         """
         changed = list(shadow.changed())
         project = shadow.project
@@ -275,11 +329,24 @@ class ProposalEngine:
                     changed.append(project)
 
         if not changed:
-            # Nothing changed, so there is nothing to write and the version of
-            # the project must not move.
+            # Nothing changed, so there is nothing to write, the version of
+            # the project must not move, and there is no change to audit.
             return
 
         writes = {document.path: document.render() for document in changed}
+
+        if proposal is not None and approved_by:
+            version = None
+            if project is not None and isinstance(project.root, dict):
+                recorded = project.root.get("version")
+                version = recorded if isinstance(recorded, str) else None
+            writes[self._archive_path(proposal)] = _archive_text(
+                proposal,
+                approved_by,
+                [document.relative for document in changed],
+                version,
+            )
+
         _write_atomically(writes)
 
     # -- helpers -------------------------------------------------------------
@@ -348,6 +415,24 @@ class ProposalEngine:
             return {}
         policy = root.get("policy")
         return policy if isinstance(policy, dict) else {}
+
+    def _archive_path(self, proposal: Proposal) -> Path:
+        """Where the audit record of a merged proposal is written.
+
+        The name is the proposal id restricted to a safe filename, plus the
+        version the proposal was written against, so the same id run again
+        after a merge writes a second record instead of overwriting the
+        first.
+        """
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", proposal.id).strip(".-") or "proposal"
+        directory = self.root / ".sdl" / "proposals"
+        stem = f"{name}-{proposal.target_version}"
+        candidate = directory / f"{stem}.json"
+        index = 2
+        while candidate.exists():
+            candidate = directory / f"{stem}-{index}.json"
+            index += 1
+        return candidate
 
     @staticmethod
     def _project_version(documents: DocumentSet) -> str | None:
@@ -419,6 +504,48 @@ def _remove_temporary(prepared: list[tuple[Path, Path]]) -> None:
             temporary.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _archive_text(
+    proposal: Proposal, approved_by: str, changed: list[str], version: str | None
+) -> str:
+    """The audit record of a merged proposal, as JSON text.
+
+    The proposal document cannot carry the administrator's identity: its
+    ``approve: true`` is written by the proposer. The record of who accepted
+    what, when, and what it changed is written beside the project at merge
+    time, so it travels with the documents into version control and outlives
+    the proposal file itself.
+    """
+    record = {
+        "approved_by": approved_by,
+        "changed": list(changed),
+        "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "project_version": version,
+        "proposal": {
+            "approve": proposal.approve,
+            "author": proposal.author,
+            "id": proposal.id,
+            "migration": [
+                {"documents": list(entry.documents), "type": entry.type}
+                for entry in proposal.migration
+            ],
+            "patches": [
+                {
+                    "action": patch.action.value,
+                    "target": patch.target,
+                    "value": patch.value,
+                }
+                for patch in proposal.patches
+            ],
+            "rationale": proposal.rationale,
+            "target_version": proposal.target_version,
+        },
+    }
+    # A patch value comes from the safe YAML subset, so it is already a JSON
+    # value; default=str keeps an unexpected object from failing a merge the
+    # engine has already accepted.
+    return json.dumps(record, indent=2, ensure_ascii=False, default=str) + "\n"
 
 
 def _next_version(original: DocumentSet, shadow: DocumentSet) -> str | None:

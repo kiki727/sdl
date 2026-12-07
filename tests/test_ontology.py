@@ -638,7 +638,7 @@ def _run_hello_proposal(patches: list, ontology: str | None):
             patches=list(patches),
             approve=True,
         )
-        return engine.process_proposal(proposal)
+        return engine.process_proposal(proposal, approved_by="test-suite")
 
 
 def test_the_proposal_protocol_enforces_the_project_ontology() -> None:
