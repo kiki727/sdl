@@ -59,7 +59,7 @@ python tests/run_all.py
 | Code generation | 39/39 |
 | SDL runtime | 10/10 |
 | Assignability | 20/20 |
-| Compatibility | 15/15 |
+| Compatibility | 16/16 |
 | Proposal recipes | 101/101 |
 | Every example document | 22/22 validate |
 | Examples unchanged by the test suite | yes |

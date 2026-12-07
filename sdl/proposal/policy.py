@@ -20,6 +20,7 @@ from typing import Any
 from sdl.documents import DocumentSet, SourceDocument
 from sdl.proposal.models import Proposal
 from sdl.types.assignability import assignable_expressions, is_optional_expression
+from sdl.types.signature import signature_findings
 
 
 @dataclass
@@ -140,38 +141,29 @@ def _signature_breaks(
     only adds optional parameters is compatible, so it is not breaking and the
     policy of section 4.3 does not require a version increment for it.
 
-    The alias maps, when they are given, are applied to the expressions before
-    the rule: an alias is transparent (section 9.3.2), so a parameter that
-    only writes its type through an alias accepts the same values.
+    The rule itself is :func:`sdl.types.signature.signature_findings`, shared
+    with the compatibility checker of section 5.2: the two callers ask the
+    same question of a signature, over different representations of a type.
+    This side binds the rule to the written type expressions. The alias maps,
+    when they are given, are applied to the expressions before the rule: an
+    alias is transparent (section 9.3.2), so a parameter that only writes its
+    type through an alias accepts the same values.
     """
-    # A parameter the client supplied is gone.
-    for name in before_inputs:
-        if name not in after_inputs:
-            return True
-
-    # A parameter that accepts less than it did.
-    for name, old in before_inputs.items():
-        new = after_inputs.get(name)
-        if new is None:
-            continue
-        if not assignable_expressions(old, new, aliases_before, aliases_after):
-            return True
-
-    # A parameter the client cannot omit.
-    for name, new in after_inputs.items():
-        if name in before_inputs:
-            continue
-        if not is_optional_expression(new, aliases_after):
-            return True
-
-    # The output the client expected is no longer produced.
-    if before_output is not None:
-        if after_output is None:
-            return True
-        if not assignable_expressions(after_output, before_output, aliases_after, aliases_before):
-            return True
-
-    return False
+    return bool(
+        signature_findings(
+            before_inputs,
+            before_output,
+            after_inputs,
+            after_output,
+            input_compatible=lambda old, new: assignable_expressions(
+                old, new, aliases_before, aliases_after
+            ),
+            output_compatible=lambda new, old: assignable_expressions(
+                new, old, aliases_after, aliases_before
+            ),
+            optional=lambda new: is_optional_expression(new, aliases_after),
+        )
+    )
 
 
 def _collect_contracts(documents: DocumentSet) -> set[str]:

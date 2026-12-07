@@ -14,7 +14,14 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from sdl.compiler import compile_project
+from sdl.ir.graph import SymbolGraph
+from sdl.ir.symbols import SymbolKind, TypeKind, TypeRef, TypeSymbol
+from sdl.lowering.identity import symbol_id
+from sdl.lowering.resolver import SymbolResolver
+from sdl.proposal.policy import _signature_breaks
+from sdl.types.assignability import TypeEnvironment
 from sdl.types.semver import satisfies
+from sdl.types.signature import signature_findings
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compatibility"
 VALID = FIXTURES / "valid"
@@ -144,6 +151,143 @@ def test_every_violation_is_reported() -> None:
 
 
 # ---------------------------------------------------------------------------
+# The rule of section 5.2, as the two callers see it
+# ---------------------------------------------------------------------------
+#
+# Section 5.2 used to be implemented twice: the proposal policy judged a
+# change of a signature from the written type expressions, the compatibility
+# checker judged an implementation from the resolved types of the IR. The
+# rule is now one function (``sdl.types.signature``); what each side still
+# brings to it is its own representation of a type. The matrix below runs the
+# same signature change through both representations and requires the same
+# verdict, because a change the policy accepts must not be one the project
+# then refuses to build, and a change it refuses must not be one the project
+# would have accepted.
+
+
+def _rule_graph() -> SymbolGraph:
+    """A graph with the built-in types and two user types.
+
+    The identifiers are digests, the way the lowering produces them, so the
+    IR side has to resolve a name instead of comparing it with itself; a
+    graph whose identifier is the name would make the rules pass for the
+    wrong reason.
+    """
+    graph = SymbolGraph()
+    for name in (
+        "String",
+        "Int",
+        "Decimal",
+        "Boolean",
+        "Unit",
+        "List",
+        "Map",
+        "Result",
+        "Optional",
+    ):
+        graph.add_symbol(
+            TypeSymbol(
+                id=symbol_id("type", name),
+                kind=SymbolKind.TYPE,
+                name=name,
+                qualified_name=name,
+                type_kind=TypeKind.SCALAR,
+                metadata={"builtin": True},
+            )
+        )
+    for name in ("Payment", "StripePayment"):
+        graph.add_symbol(
+            TypeSymbol(
+                id=symbol_id("type", name),
+                kind=SymbolKind.TYPE,
+                name=name,
+                qualified_name=name,
+                type_kind=TypeKind.COMPOUND,
+            )
+        )
+    return graph
+
+
+_RULE_ENV = TypeEnvironment(_rule_graph())
+_RULE_RESOLVER = SymbolResolver(_RULE_ENV.graph)
+
+
+def _written(
+    before_inputs: dict[str, str],
+    before_output: str | None,
+    after_inputs: dict[str, str],
+    after_output: str | None,
+) -> bool:
+    """The verdict of the proposal policy, from the written expressions."""
+    return _signature_breaks(before_inputs, before_output, after_inputs, after_output)
+
+
+def _resolved(
+    before_inputs: dict[str, str],
+    before_output: str | None,
+    after_inputs: dict[str, str],
+    after_output: str | None,
+) -> bool:
+    """The verdict of the compatibility checker, from the types of the IR."""
+
+    def reference(expression: str | None) -> TypeRef | None:
+        if expression is None:
+            return None
+        resolved, _ = _RULE_RESOLVER._type_reference(expression)
+        assert resolved is not None, f"the rule graph cannot resolve {expression!r}"
+        return resolved
+
+    return bool(
+        signature_findings(
+            {name: reference(expression) for name, expression in before_inputs.items()},
+            reference(before_output),
+            {name: reference(expression) for name, expression in after_inputs.items()},
+            reference(after_output),
+            input_compatible=_RULE_ENV.assignable,
+            output_compatible=_RULE_ENV.assignable,
+            optional=_RULE_ENV.is_optional,
+        )
+    )
+
+
+_SIGNATURE_CASES = [
+    # (before inputs, before output, after inputs, after output, breaking)
+    ({"amount": "Decimal"}, None, {"amount": "Decimal"}, None, False),
+    ({"amount": "Decimal"}, None, {}, None, True),
+    ({}, None, {"amount": "Decimal"}, None, True),
+    ({}, None, {"amount": "Optional<Decimal>"}, None, False),
+    ({"amount": "Decimal"}, None, {"amount": "Optional<Decimal>"}, None, False),
+    ({"amount": "Optional<Decimal>"}, None, {"amount": "Decimal"}, None, True),
+    ({"amount": "Int"}, None, {"amount": "Decimal"}, None, True),
+    ({"payment": "Payment"}, None, {"payment": "StripePayment"}, None, True),
+    ({"items": "List<Decimal>"}, None, {"items": "List<Optional<Decimal>>"}, None, True),
+    ({"amount": "Decimal"}, "Decimal", {"amount": "Decimal"}, None, True),
+    ({"amount": "Decimal"}, "Decimal", {"amount": "Decimal"}, "Decimal", False),
+    ({"amount": "Decimal"}, "Decimal", {"amount": "Decimal"}, "String", True),
+    ({"amount": "Decimal"}, "String | Int", {"amount": "Decimal"}, "String", False),
+]
+
+
+def test_the_two_callers_of_section_5_2_reach_the_same_verdict() -> None:
+    """The policy and the compatibility checker judge a change the same way.
+
+    The rule is shared, so agreement is only at risk where each side
+    prepares its inputs: the policy through the written type expressions and
+    their alias maps, the compatibility checker through the resolved types
+    of the IR. Every case is checked against its expected verdict as well as
+    against the other side, so the matrix cannot pass because both sides are
+    wrong in the same way.
+    """
+    for before_inputs, before_output, after_inputs, after_output, breaking in _SIGNATURE_CASES:
+        label = f"{before_inputs} {before_output} -> {after_inputs} {after_output}"
+        written = _written(before_inputs, before_output, after_inputs, after_output)
+        resolved = _resolved(before_inputs, before_output, after_inputs, after_output)
+        assert written == breaking, f"the policy judges {label}: {written}"
+        assert resolved == breaking, f"the compatibility checker judges {label}: {resolved}"
+        assert written == resolved, f"the two callers disagree on {label}"
+
+
+# ---------------------------------------------------------------------------
 # The version ranges of Core 0.2 section 4.5
 # ---------------------------------------------------------------------------
 
@@ -187,6 +331,7 @@ CHECKS = [
     test_the_completeness_is_enforced,
     test_the_version_is_enforced,
     test_every_violation_is_reported,
+    test_the_two_callers_of_section_5_2_reach_the_same_verdict,
     test_an_exact_version,
     test_a_caret_range,
     test_a_tilde_range,

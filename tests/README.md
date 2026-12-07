@@ -18,7 +18,7 @@ This runs, in order:
 8. the code generation test — 39 checks
 9. the SDL runtime test — 10 checks
 10. the assignability test — 20 checks
-11. the compatibility test — 15 checks
+11. the compatibility test — 16 checks
 12. the proposal recipes — 101 checks
 13. validation of every example document
 

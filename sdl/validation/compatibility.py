@@ -8,6 +8,10 @@ Section 5.2, the signature of a method:
 * the input of the contract must be assignable to the input of the
   implementation, which is **contravariance**.
 
+The rule of section 5.2 itself is :func:`sdl.types.signature`, shared with
+the proposal policy: this module reads the annotations of the implementation
+and reports the findings, it does not restate the rule.
+
 Section 5.3, an implementation that declares an interface:
 
 * every method of the interface must be implemented;
@@ -37,6 +41,14 @@ from sdl.ir.symbols import (
 )
 from sdl.types.assignability import TypeEnvironment
 from sdl.types.semver import satisfies
+from sdl.types.signature import (
+    MISSING,
+    NARROWED,
+    OUTPUT,
+    REQUIRED,
+    input_findings,
+    output_findings,
+)
 from sdl.validation.report import Severity, ValidationError, ValidationReport
 
 #: How a Python annotation maps to the name of a type of the specification.
@@ -139,99 +151,128 @@ class CompatibilityChecker:
         found: Any,
         report: ValidationReport,
     ) -> None:
-        """The signature of a method, as section 5.2 defines it."""
+        """The signature of a method, as section 5.2 defines it.
+
+        The rule itself is :func:`sdl.types.signature.input_findings` and
+        :func:`sdl.types.signature.output_findings`, shared with the proposal
+        policy: the two callers ask the same question of a signature, over
+        different representations of a type. This side reads the annotations
+        the rule will be judged on, reports the ones it cannot read
+        (SDL-E607, fail closed) and maps the findings to the diagnostics of
+        the project.
+        """
         expected = self._parameters_of(contract)
         actual = {
             parameter: annotation
             for parameter, annotation in found.parameters
             if parameter not in ("self", "cls")
         }
+        any_keyword = bool(getattr(found, "accepts_any_keyword", False))
 
-        for parameter, contract_type in expected.items():
-            if parameter not in actual:
-                # ``**kwargs`` accepts every keyword argument, so a parameter
-                # the implementation does not name is still accepted.
-                if getattr(found, "accepts_any_keyword", False):
-                    continue
-                report.add_error(
-                    ValidationError(
-                        code="SDL-E604",
-                        severity=Severity.ERROR,
-                        source=implementation.id,
-                        target=interface.id,
-                        message=(
-                            f"The method {name!r} of the implementation "
-                            f"{implementation.name!r} does not accept the parameter "
-                            f"{parameter!r} the interface {interface.name!r} declares."
-                        ),
+        # An annotation the validator cannot read is SDL-E607, and such a
+        # parameter is left out of the comparison: reporting it and then also
+        # judging it against a type nobody read would be two verdicts on one
+        # parameter. The comparison of the others proceeds.
+        readable: dict[str, TypeRef] = {}
+        for parameter, annotation in actual.items():
+            reference = self._reference_of_annotation(annotation)
+            if reference is None:
+                if parameter in expected:
+                    self._unverifiable(
+                        implementation,
+                        interface,
+                        report,
+                        f"The parameter {parameter!r} of {name!r} has no type "
+                        f"annotation the validator understands, so its signature "
+                        f"cannot be verified against the interface {interface.name!r}.",
                     )
-                )
                 continue
+            readable[parameter] = reference
 
-            contract_reference = contract_type
-            if contract_reference is None:
-                continue
-            actual_reference = self._reference_of_annotation(actual[parameter])
-            if actual_reference is None:
+        # The inputs the rule is given: the parameters the contract declares,
+        # paired with what the implementation accepts. A parameter the
+        # implementation does not name at all is still a finding — unless it
+        # accepts every keyword argument, because `**kwargs` takes it.
+        before_inputs: dict[str, TypeRef] = {}
+        after_inputs: dict[str, TypeRef] = {}
+        for parameter, contract_type in expected.items():
+            if parameter in readable:
+                before_inputs[parameter] = contract_type
+                after_inputs[parameter] = readable[parameter]
+            elif parameter not in actual and not any_keyword:
+                before_inputs[parameter] = contract_type
+
+        findings = input_findings(
+            before_inputs,
+            after_inputs,
+            input_compatible=self.environment.assignable,
+        )
+
+        contract_return = contract.metadata.get("return_type_ref")
+        actual_return: Optional[TypeRef] = None
+        if contract_return is not None:
+            actual_return = self._reference_of_annotation(found.returns)
+            if actual_return is None:
                 self._unverifiable(
                     implementation,
                     interface,
                     report,
-                    f"The parameter {parameter!r} of {name!r} has no type "
-                    f"annotation the validator understands, so its signature "
-                    f"cannot be verified against the interface {interface.name!r}.",
+                    f"The return type of {name!r} has no annotation the validator "
+                    f"understands, so its signature cannot be verified against the "
+                    f"interface {interface.name!r}.",
                 )
-                continue
-
-            # Input contravariance: the contract's input must be acceptable
-            # by the implementation.
-            if not self.environment.assignable(contract_reference, actual_reference):
-                report.add_error(
-                    ValidationError(
-                        code="SDL-E604",
-                        severity=Severity.ERROR,
-                        source=implementation.id,
-                        target=interface.id,
-                        message=(
-                            f"The parameter {parameter!r} of {name!r} accepts "
-                            f"{self._describe(actual_reference)}, which does not accept "
-                            f"the {self._describe(contract_reference)} the interface "
-                            f"{interface.name!r} declares."
-                        ),
+            else:
+                findings.extend(
+                    output_findings(
+                        contract_return,
+                        actual_return,
+                        output_compatible=self.environment.assignable,
                     )
                 )
 
-        contract_return = contract.metadata.get("return_type_ref")
-        if contract_return is None:
-            return
-        actual_return = self._reference_of_annotation(found.returns)
-        if actual_return is None:
-            self._unverifiable(
-                implementation,
-                interface,
-                report,
-                f"The return type of {name!r} has no annotation the validator "
-                f"understands, so its signature cannot be verified against the "
-                f"interface {interface.name!r}.",
-            )
-            return
-
-        # Output covariance: the output of the implementation must be
-        # assignable to the output of the contract.
-        if not self.environment.assignable(actual_return, contract_return):
+        for finding in findings:
+            if finding.rule == NARROWED:
+                parameter = finding.parameter or ""
+                message = (
+                    f"The parameter {parameter!r} of {name!r} accepts "
+                    f"{self._describe(readable[parameter])}, which does not accept "
+                    f"the {self._describe(expected[parameter])} the interface "
+                    f"{interface.name!r} declares."
+                )
+            elif finding.rule == REQUIRED:
+                # The rule never fires on this side: the inputs handed to it
+                # are built from the contract, so the implementation cannot
+                # present a parameter the contract does not declare. The
+                # branch exists so that a future change that lets one through
+                # fails closed with a diagnostic instead of vanishing.
+                message = (
+                    f"The method {name!r} of the implementation "
+                    f"{implementation.name!r} adds the parameter "
+                    f"{finding.parameter!r}, which the interface "
+                    f"{interface.name!r} does not declare and a caller of the "
+                    f"interface cannot omit."
+                )
+            elif finding.rule == OUTPUT:
+                message = (
+                    f"The method {name!r} of the implementation "
+                    f"{implementation.name!r} returns "
+                    f"{self._describe(actual_return)}, which is not assignable "
+                    f"to the {self._describe(contract_return)} the interface "
+                    f"{interface.name!r} declares."
+                )
+            else:
+                message = (
+                    f"The method {name!r} of the implementation "
+                    f"{implementation.name!r} does not accept the parameter "
+                    f"{finding.parameter!r} the interface {interface.name!r} declares."
+                )
             report.add_error(
                 ValidationError(
                     code="SDL-E604",
                     severity=Severity.ERROR,
                     source=implementation.id,
                     target=interface.id,
-                    message=(
-                        f"The method {name!r} of the implementation "
-                        f"{implementation.name!r} returns "
-                        f"{self._describe(actual_return)}, which is not assignable "
-                        f"to the {self._describe(contract_return)} the interface "
-                        f"{interface.name!r} declares."
-                    ),
+                    message=message,
                 )
             )
 
